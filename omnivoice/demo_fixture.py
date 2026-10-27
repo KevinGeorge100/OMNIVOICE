@@ -48,15 +48,18 @@ def _fixture_tenants(db: sqlite3.Connection) -> list[str]:
 
 
 def _slot_times(now: datetime) -> list[tuple[str, str]]:
-    friday = now.date() + timedelta(days=(4 - now.weekday()) % 7 or 7)
+    local = now.astimezone(ZONE)
+    wednesday = local.date() + timedelta(days=(2 - local.weekday()) % 7)
+    if wednesday == local.date() and local.hour >= 16:
+        wednesday += timedelta(days=7)
     return [
         (
-            datetime.combine(friday + timedelta(days=days), datetime.min.time(), ZONE)
+            datetime.combine(wednesday + timedelta(days=days), datetime.min.time(), ZONE)
             .replace(hour=hour).isoformat(),
-            datetime.combine(friday + timedelta(days=days), datetime.min.time(), ZONE)
+            datetime.combine(wednesday + timedelta(days=days), datetime.min.time(), ZONE)
             .replace(hour=hour, minute=30).isoformat(),
         )
-        for days, hour in ((0, 16), (3, 11), (5, 15))
+        for days, hour in ((0, 16), (0, 17), (1, 11))
     ]
 
 

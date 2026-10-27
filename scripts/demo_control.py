@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -81,13 +81,12 @@ def _fixture_state(settings: Settings, env_file: Path) -> tuple[int, int, int]:
 
 
 def _reset(settings: Settings, env_file: Path) -> None:
-    """Refresh missing fixture records; preserve carrier, calls, and committed evidence."""
+    """Refresh the fixture; archive committed booking evidence before clearing it."""
     path = _database(settings, env_file)
     if not path.is_file():
         raise ValueError("Configured database is missing; reset will not create one")
     with closing(sqlite3.connect(path, timeout=5)) as db:
         db.execute("PRAGMA foreign_keys=ON")
-        db.execute("BEGIN IMMEDIATE")
         tenant_id, _, _ = _fixture(db)
         if db.execute(
             "SELECT 1 FROM calls WHERE tenant_id=? AND (status='active' OR ended IS NULL) LIMIT 1",
@@ -99,18 +98,64 @@ def _reset(settings: Settings, env_file: Path) -> None:
             (tenant_id,),
         ).fetchone():
             raise ValueError("An executing action needs manual review; reset refused")
+        booking_count = db.execute(
+            "SELECT count(*) FROM demo_bookings WHERE tenant_id=?", (tenant_id,)
+        ).fetchone()[0]
+        if booking_count:
+            archive_dir = env_file.parent / "logs" / "demo" / "archives"
+            archive_dir.mkdir(parents=True, exist_ok=True)
+            archive = archive_dir / f"demo-before-reset-{int(time.time())}-{uuid4().hex[:8]}.db"
+            with closing(sqlite3.connect(archive)) as snapshot:
+                # Archive only the synthetic booking evidence. A whole-database
+                # backup would duplicate carrier secrets and other tenants.
+                snapshot.execute(
+                    "CREATE TABLE demo_bookings (id TEXT,tenant_id TEXT,lead_id TEXT,"
+                    "slot_id TEXT,call_id TEXT,status TEXT,created_at REAL)"
+                )
+                snapshot.execute(
+                    "CREATE TABLE demo_slots (id TEXT,tenant_id TEXT,start_at TEXT,"
+                    "end_at TEXT,status TEXT,created_at REAL)"
+                )
+                snapshot.executemany(
+                    "INSERT INTO demo_bookings VALUES (?,?,?,?,?,?,?)",
+                    db.execute(
+                        "SELECT * FROM demo_bookings WHERE tenant_id=?", (tenant_id,)
+                    ).fetchall(),
+                )
+                snapshot.executemany(
+                    "INSERT INTO demo_slots VALUES (?,?,?,?,?,?)",
+                    db.execute(
+                        "SELECT * FROM demo_slots WHERE tenant_id=? AND id IN "
+                        "(SELECT slot_id FROM demo_bookings WHERE tenant_id=?)",
+                        (tenant_id, tenant_id),
+                    ).fetchall(),
+                )
+                snapshot.commit()
+                if snapshot.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                    raise ValueError("Demo evidence archive verification failed; reset refused")
+                retained = snapshot.execute(
+                    "SELECT count(*) FROM demo_bookings WHERE tenant_id=?", (tenant_id,)
+                ).fetchone()[0]
+                if retained != booking_count:
+                    raise ValueError("Demo evidence archive verification failed; reset refused")
+        db.execute("BEGIN IMMEDIATE")
         if db.execute(
-            "SELECT 1 FROM demo_bookings WHERE tenant_id=? LIMIT 1", (tenant_id,)
-        ).fetchone():
-            raise ValueError("A committed demo booking is retained as evidence; reset refused")
+            "SELECT 1 FROM calls WHERE tenant_id=? AND (status='active' OR ended IS NULL) LIMIT 1",
+            (tenant_id,),
+        ).fetchone() or db.execute(
+            "SELECT 1 FROM actions WHERE tenant_id=? AND status='executing' LIMIT 1",
+            (tenant_id,),
+        ).fetchone() or db.execute(
+            "SELECT count(*) FROM demo_bookings WHERE tenant_id=?", (tenant_id,)
+        ).fetchone()[0] != booking_count:
+            raise ValueError("Demo state changed during reset; review before retrying")
+        db.execute("DELETE FROM demo_bookings WHERE tenant_id=?", (tenant_id,))
         db.execute(
             "UPDATE actions SET status='cancelled' WHERE tenant_id=? AND status IN ('staged','armed')",
             (tenant_id,),
         )
-        db.execute(
-            "UPDATE demo_slots SET status='available' WHERE tenant_id=? AND status='booked'",
-            (tenant_id,),
-        )
+        # Unbooked fixture slots are replaceable; calls/actions and the carrier line are not.
+        db.execute("DELETE FROM demo_slots WHERE tenant_id=?", (tenant_id,))
         existing = {
             (title, text) for title, text in db.execute(
                 "SELECT title,text FROM knowledge WHERE tenant_id=? AND kind='faq' AND approved=1",
@@ -133,25 +178,11 @@ def _reset(settings: Settings, env_file: Path) -> None:
                 (uuid4().hex, tenant_id, "Demo Visitor", LEAD_REFERENCE, None,
                  "new", "synthetic_demo", "", now, now),
             )
-        future = 0
-        for (start,) in db.execute(
-            "SELECT start_at FROM demo_slots WHERE tenant_id=? AND status='available'",
-            (tenant_id,),
-        ):
-            try:
-                future += datetime.fromisoformat(start).astimezone(timezone.utc) > datetime.now(timezone.utc)
-            except (TypeError, ValueError):
-                continue
-        if future < 3:
-            existing_slots = set(db.execute(
-                "SELECT start_at,end_at FROM demo_slots WHERE tenant_id=?", (tenant_id,)
-            ).fetchall())
-            for start, end in _slot_times(datetime.now(ZONE)):
-                if (start, end) not in existing_slots:
-                    db.execute(
-                        "INSERT INTO demo_slots VALUES (?,?,?,?,?,?)",
-                        (uuid4().hex, tenant_id, start, end, "available", now),
-                    )
+        for start, end in _slot_times(datetime.now(ZONE)):
+            db.execute(
+                "INSERT INTO demo_slots VALUES (?,?,?,?,?,?)",
+                (uuid4().hex, tenant_id, start, end, "available", now),
+            )
         db.commit()
 
 
@@ -242,7 +273,7 @@ def main() -> int:
             print("READY: Python settings, voice providers, database and Vobiz line")
         elif args.command == "reset":
             _reset(settings, env_file)
-            print("READY: marked demo refreshed; carrier, calls and committed evidence preserved")
+            print("READY: marked demo refreshed; carrier and calls preserved; prior bookings archived")
         elif args.command in ("active", "fixture"):
             active, pending, bookings = _fixture_state(settings, env_file)
             if active or (args.command == "fixture" and (pending or bookings)):
@@ -265,7 +296,8 @@ def main() -> int:
             "Configured database is missing; reset will not create one",
             "An active demo call exists; reset refused",
             "An executing action needs manual review; reset refused",
-            "A committed demo booking is retained as evidence; reset refused",
+            "Demo evidence archive verification failed; reset refused",
+            "Demo state changed during reset; review before retrying",
         }
         print("FAIL: " + (str(exc) if str(exc) in safe_messages else "Configuration is invalid"))
         return 2

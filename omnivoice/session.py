@@ -8,6 +8,8 @@ from uuid import uuid4
 from jsonschema import Draft202012Validator
 
 from .audio import PCMFrameBuffer, Upsample8k
+from .demo_booking import availability_arguments, booking_clock, matching_offered_slots, spoken_slots
+from .demo_fixture import LEAD_REFERENCE, MARKER
 from .dialogue import (
     build_system_prompt,
     classify_turn_telemetry,
@@ -547,6 +549,66 @@ class CallSession:
         if not await self.transport.mark(mark, epoch, owned):
             self.marks.pop(mark, None)
 
+    async def _marked_demo_sales_turn(self, text, metric):
+        """Route only the marked synthetic demo's slot dialogue through real tools."""
+        if self.config.get("demo_fixture") != MARKER:
+            return False
+        registry = getattr(self.services, "tool_registry", None)
+        if registry is None:
+            return False
+        arguments = availability_arguments(text)
+        clock = booking_clock(text)
+        if arguments is None and clock is None:
+            return False
+        metric["path"] = "demo_sales_tool"
+        metric["tool_called"] = True
+        ctx = ToolContext(self.tenant["id"], self.id, self.sales_state)
+        action_id = None
+        if arguments is not None:
+            if arguments.get("date") == "invalid":
+                reply = "Please give me a valid date to check."
+            else:
+                result = await registry.invoke(ctx, "check_demo_slots", arguments)
+                self._record_tool_result(result)
+                reply = (spoken_slots(result.data["slots"]) if result.success else
+                         "I couldn't check demo availability right now.")
+        else:
+            matches = matching_offered_slots(text, self.sales_state.get("offered_slot_details", []))
+            if len(matches) > 1:
+                reply = "I offered more than one time at that hour. Which date did you mean?"
+            elif not matches:
+                reply = "Please choose a demo time I offered first."
+            else:
+                if not self.sales_state.get("lead_id"):
+                    lead = await registry.invoke(ctx, "lookup_lead", {"identifier": LEAD_REFERENCE})
+                    self._record_tool_result(lead)
+                    if not lead.success or not lead.data.get("found"):
+                        reply = "I couldn't find the demo record needed to book that time."
+                    else:
+                        reply = ""
+                else:
+                    reply = ""
+                if not reply:
+                    result = await registry.invoke(ctx, "schedule_demo", {
+                        "lead_id": self.sales_state["lead_id"], "slot_id": matches[0]["id"],
+                    })
+                    self._record_tool_result(result)
+                    if result.success and result.confirmation_required:
+                        reply = (result.safe_summary + ' To confirm, say: "'
+                                 + self.config["confirmation_phrases"][0] + '".')
+                        action_id = result.data["action_id"]
+                    elif result.error_code == "slot_unavailable":
+                        reply = "Sorry, that demo time is no longer available. Please choose another."
+                    else:
+                        reply = "I couldn't prepare that booking right now."
+        metric["agent_response"] = reply
+        metric.update(knowledge_status="grounded" if action_id or arguments is not None else "partial",
+                      limitation_used=False, clarification_requested=False)
+        await self.say(reply, action_id=action_id, metric=metric)
+        self.history.append({"role": "assistant", "content": reply})
+        self.history = self.history[-20:]
+        return True
+
     async def respond(self, text, started, gen_id=0, voice_at_final=None, endpoint_delay=None):
         self.active_generation_id = gen_id
         metric = {
@@ -608,6 +670,8 @@ class CallSession:
             self.history.append({"role": "user", "content": text})
             history_pushed = True
             self.history = self.history[-20:]
+            if await self._marked_demo_sales_turn(text, metric):
+                return
             answer, cache_type, elapsed = await self.services.knowledge.fast_answer(self.tenant["id"], text)
             metric.update(cache=cache_type, retrieval_ms=elapsed)
             if answer:

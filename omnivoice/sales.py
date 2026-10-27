@@ -71,18 +71,20 @@ class SalesService:
         return {"found": True, "lead": lead}
 
     async def check_demo_slots(self, ctx, args):
-        requested = date.fromisoformat(args["date"])
+        requested = date.fromisoformat(args["date"]) if args.get("date") else None
         preference = args.get("time_preference", "any")
         hours = {
             "morning": " AND CAST(substr(start_at,12,2) AS INTEGER)<12",
             "afternoon": " AND CAST(substr(start_at,12,2) AS INTEGER) BETWEEN 12 AND 16",
             "evening": " AND CAST(substr(start_at,12,2) AS INTEGER)>=17",
         }
+        query = "SELECT id,start_at,end_at FROM demo_slots WHERE tenant_id=? AND status='available'"
+        parameters = [ctx.tenant_id]
+        if requested:
+            query += " AND substr(start_at,1,10)=?"
+            parameters.append(requested.isoformat())
         rows = await self.store.rows(
-            "SELECT id,start_at,end_at FROM demo_slots "
-            "WHERE tenant_id=? AND status='available' AND substr(start_at,1,10)=? "
-            + hours.get(preference, "") + " ORDER BY start_at LIMIT 100",
-            (ctx.tenant_id, requested.isoformat()),
+            query + hours.get(preference, "") + " ORDER BY start_at LIMIT 100", parameters,
         )
         def matching(row):
             start = datetime.fromisoformat(row["start_at"])
@@ -191,11 +193,11 @@ def register_sales_tools(registry, sales):
         reset_state=("lead_id", "lead_name"),
     ))
     registry.register(ToolDefinition(
-        "check_demo_slots", "Return available demo slots on a specified ISO date for this tenant.",
+        "check_demo_slots", "Return nearest upcoming available demo slots for this tenant; optional ISO date and time preference filter.",
         {"type": "object", "properties": {
             "date": {"type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
             "time_preference": {"enum": ["any", "morning", "afternoon", "evening"]},
-        }, "required": ["date"], "additionalProperties": False},
+        }, "additionalProperties": False},
         "read", "local", registry.timeout_ms, handler=sales.check_demo_slots,
         reset_state=("offered_slots", "offered_slot_details"),
     ))

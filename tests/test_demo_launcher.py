@@ -58,7 +58,7 @@ def test_reset_preserves_carrier_and_history(marked_database):
         ).fetchone()[0] >= 3
 
 
-def test_reset_refuses_booked_evidence(marked_database):
+def test_reset_archives_booked_evidence_and_restores_slots(marked_database):
     path, tenant_id, env_file = marked_database
     with sqlite3.connect(path) as db:
         lead_id = db.execute("SELECT id FROM leads WHERE tenant_id=?", (tenant_id,)).fetchone()[0]
@@ -68,11 +68,19 @@ def test_reset_refuses_booked_evidence(marked_database):
             ("booking", tenant_id, lead_id, slot_id, "old-call", "booked", time.time()),
         )
         db.commit()
-    with pytest.raises(ValueError, match="retained as evidence"):
-        _reset(Settings(_env_file=None, database=path), env_file)
+    _reset(Settings(_env_file=None, database=path), env_file)
+    archive = list((path.parent / "logs" / "demo" / "archives").glob("*.db"))
+    assert len(archive) == 1
+    with sqlite3.connect(archive[0]) as snapshot:
+        assert snapshot.execute("SELECT count(*) FROM demo_bookings").fetchone()[0] == 1
+        assert snapshot.execute("SELECT count(*) FROM demo_slots").fetchone()[0] == 1
+        assert snapshot.execute(
+            "SELECT count(*) FROM sqlite_master WHERE name IN ('lines','tenants','calls')"
+        ).fetchone()[0] == 0
     with sqlite3.connect(path) as db:
-        assert db.execute("SELECT status FROM actions WHERE id='pending'").fetchone()[0] == "staged"
-        assert db.execute("SELECT count(*) FROM demo_bookings").fetchone()[0] == 1
+        assert db.execute("SELECT status FROM actions WHERE id='pending'").fetchone()[0] == "cancelled"
+        assert db.execute("SELECT count(*) FROM demo_bookings").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM demo_slots WHERE status='available'").fetchone()[0] == 3
 
 
 def test_carrier_refuses_to_update_unrelated_application(monkeypatch, marked_database):
