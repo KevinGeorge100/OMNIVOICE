@@ -62,7 +62,7 @@ Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` 
 | **OV-039** | Railway productionisation: config, volume, secrets, SQLite backup, rollback, WSS/SSE/`/healthz` verification (builds on OV-027/032/016; static `PORT` audit already PASS) | Deploy | P1 | Blocked (Railway account/plan) | OV-035 |
 | **OV-040** | Real-phone acceptance journey with captured evidence (FAQ → qualify → slot → confirm → one booking → console) | Validation | P1 | Planned | carrier path, provider quota, owner present |
 | **OV-041** | CI workflow (`.github/workflows/ci.yml`): ruff, `python -m pytest`, landing build | TechDebt | P0 | **Done** (green on `main` 2026-12-03, run 47052515084: backend + landing; fixes: `python -m pytest` path `f8d7d8b`, deflaked `test_stale_cancelled_generation...` `7ef709d`) | - |
-| **OV-044** | CI hygiene: bump `actions/checkout`/`setup-python`/`setup-node` for Node 20 deprecation; make `verify-dod.ps1` whitespace gate also run `git diff --check main..HEAD` | TechDebt | P2 | Planned | - |
+| **OV-044** | CI hygiene: bump `actions/checkout`/`setup-python`/`setup-node` for Node 20 deprecation; make `verify-dod.ps1` whitespace gate also run `git diff --check main..HEAD` | TechDebt | P2 | In review (branch task/OV-044-ci-hygiene; gate 6/6) | CI run on main |
 | **OV-042** | Branch and worktree consolidation: decide merge/abandon for OV-032, KooKoo, conversation-naturalness, brand-logo branches and two `.codex` worktrees | TechDebt | P2 | Planned | owner decisions |
 | **OV-043** | Reconcile docs: PROJECT_STATUS, DEPLOYMENT (Vobiz), PRD scope vs Phase 2 | Docs | P1 | Planned | OV-036 |
 

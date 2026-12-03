@@ -124,10 +124,21 @@ Write-Host "[5/6] Git Hygiene & Privacy: PASSED (0 sensitive files tracked)" -Fo
 
 # --- GATE 6: Whitespace Integrity ---
 Write-Host "`n[6/6] Checking Git Diff Whitespace Integrity..." -ForegroundColor Yellow
+# git prints harmless LF/CRLF warnings on stderr; judge by exit code, not stderr (PS 5.1 + Stop would abort).
+$ErrorActionPreference = "Continue"
 & git diff --check
 if ($LASTEXITCODE -ne 0) {
     Write-Error "GATE 6 FAILED: Whitespace errors detected in git diff."
     exit $LASTEXITCODE
+}
+# Also cover already-committed changes on a task branch (plain `git diff --check` ignores them).
+& git rev-parse --verify --quiet main *> $null
+if ($LASTEXITCODE -eq 0) {
+    & git diff --check main..HEAD
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "GATE 6 FAILED: Whitespace errors in commits on this branch (main..HEAD)."
+        exit $LASTEXITCODE
+    }
 }
 Write-Host "[6/6] Whitespace Integrity: PASSED" -ForegroundColor Green
 
