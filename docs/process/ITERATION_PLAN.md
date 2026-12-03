@@ -2,6 +2,26 @@
 
 Process: `ENGINEERING_PROCESS.md`. One section per iteration, newest first. Statuses: Planned / In Progress / Blocked / Done.
 
+## Iteration 3 — started 2026-12-03 (proposed by Claude; owner said to proceed with Phase 2)
+**Goal:** make role-based access usable from the console and close the OV-038 review follow-ups.
+
+| Item | Title | Acceptance criteria (summary) | Status |
+|---|---|---|---|
+| OV-047 | Console Team panel and role-aware UI | Owner can list/add/edit/remove members in the console; read-only/operator controls hidden; `tests/browser_team_check.py` in the release gate | Done on branch (awaiting merge) |
+| OV-046 | Admin audit trail | User create/update/delete/password-reset recorded with actor and time; visible to the owner | Planned |
+| OV-048 | Auth hardening follow-ups | Transactional user update/delete; connector config redacted below admin | Planned |
+
+Dependencies: none external. Risks: console JS has no unit tests; the browser check is the only guard, so keep it in gate 4.
+
+### Demo
+_(to fill at end of iteration; name the evidence class)_
+
+### Retro
+- What went well:
+- What slowed us:
+- One change for next iteration:
+
+---
 ## Iteration 2 — closed 2026-12-03
 **Goal:** make Phase 2 behaviour provable: record the product contract, prove the failure scenarios, and enforce roles.
 
