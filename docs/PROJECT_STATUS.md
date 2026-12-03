@@ -60,7 +60,7 @@ OmniVoice is currently an **asynchronous, single-worker Python 3.11 voice applic
 * **Production Database**: Uses local SQLite. No PostgreSQL support or database migration tooling (Alembic).
 * **Call Audio Storage**: Zero audio recording persistence. Audio is streamed ephemerally in-memory and discarded.
 * **Client SDKs**: No standalone Python or npm SDK packages currently exist in the repository; marketing code showcase displays direct REST API integrations (OV-004), and SDK packages remain planned for OV-018.
-* **Granular RBAC**: Bearer access is binary (`admin` vs tenant token). OV-035 (task branch `task/OV-035-account-auth-bookings`, uncommitted until owner approval) adds operator accounts: first-owner setup, login/logout, hashed sessions in an HttpOnly cookie (`Secure` per `OMNI_COOKIE_SECURE`). Setup requires the admin token; login/setup are rate limited. Still missing: operator/read-only roles and role enforcement, member provisioning (`tenant_members` is read but never written), CSRF/Origin checks, expired-session purge and an audit log (OV-038).
+* **RBAC and accounts** (OV-035, OV-038; merged state in `main` once approved): account sign-in (hashed sessions, HttpOnly cookie, `Secure` per `OMNI_COOKIE_SECURE`, setup requires the admin token, login/setup rate limited). Four roles - owner, admin, operator, read-only - enforced per tenant (matrix in `docs/PHASE2_PRODUCT_CONTRACT.md`); the owner manages members through `/api/users`; cookie-authenticated writes must be same-origin (CSRF); expired sessions are purged on a timer. Evidence: `tests/test_rbac.py` (API tests, no browser). Still missing: a console screen for member management (API only), an audit log of administrative changes, and a per-user tenant token model.
 
 ---
 

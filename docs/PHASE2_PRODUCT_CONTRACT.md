@@ -28,12 +28,13 @@ Failure scenarios that each need a state transition, a caller outcome, a persist
 | Capability | owner | admin | operator | read-only |
 |---|---|---|---|---|
 | View calls, bookings, analytics, actions | yes | yes | yes | yes |
-| Confirm/cancel staged actions from the console | yes | yes | yes | no |
-| Manage knowledge, lines, tools, agent settings | yes | yes | no | no |
+| Console confirm/cancel of staged actions | not offered | not offered | not offered | not offered |
+| Add leads and demo slots | yes | yes | yes | no |
+| Manage knowledge, lines, tools, agent settings; place outbound calls; view carrier connection details | yes | yes | no | no |
 | Create/disable tenants and API tokens | yes | yes | no | no |
 | Manage members and roles | yes | no | no | no |
 
-`owner` and `admin` currently map to full admin access in `omnivoice/app.py`; the other two tiers are not yet enforced. Server-wide bearer admin token (`OMNI_ADMIN_TOKEN`) keeps full access.
+Enforced by OV-038 in `omnivoice/app.py` (per-tenant minimum role) and covered by `tests/test_rbac.py`. Write confirmation is done by the caller on the call, so there is no console action endpoint to restrict. Server-wide bearer admin token (`OMNI_ADMIN_TOKEN`) keeps full access.
 
 ## Phase 2 items
 OV-035 (done) account auth + bookings; OV-036 this contract; OV-037 failure-scenario regression suite; OV-038 RBAC; OV-039 Railway productionisation (blocked); OV-040 real-phone acceptance; OV-042 branch consolidation; OV-043 docs reconciliation. Tracking: `docs/BACKLOG.md`, iteration scope: `docs/process/ITERATION_PLAN.md`.
