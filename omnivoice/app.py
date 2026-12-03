@@ -9,9 +9,10 @@ import re
 import secrets
 import sqlite3
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import urlparse
 from uuid import uuid4
 from xml.sax.saxutils import escape, quoteattr
 
@@ -135,9 +136,18 @@ def create_app(settings=None, *, research_client=None):
                 "research_observability_unavailable failure_type=%s", type(error).__name__
             )
             services.research = ResearchObserver(enabled=True, error="configuration_unavailable")
+        async def purge_expired_sessions():
+            while True:
+                await asyncio.sleep(settings.session_purge_interval_seconds)
+                with suppress(Exception):
+                    await services.store.execute("DELETE FROM sessions WHERE expires<=?", (time.time(),))
+
+        purge_task = asyncio.create_task(purge_expired_sessions())
         try:
             yield
         finally:
+            purge_task.cancel()
+            await asyncio.gather(purge_task, return_exceptions=True)
             await services.research.close()
             if mcp:
                 await mcp.close()
@@ -182,6 +192,24 @@ def create_app(settings=None, *, research_client=None):
             return "admin"
         return "member:" + session_row["user_id"]
 
+    def reject_cross_site(request: Request):
+        """CSRF defence for cookie-authenticated writes (SameSite=lax is not enough on its own).
+
+        Browsers always send Origin on cross-origin POST/PATCH/DELETE; non-browser clients that
+        omit it are not CSRF vectors because they do not carry the victim's cookie automatically.
+        """
+        if request.method in ("GET", "HEAD", "OPTIONS"):
+            return
+        if request.headers.get("sec-fetch-site", "").lower() == "cross-site":
+            raise HTTPException(403, "Cross-site request blocked")
+        origin = request.headers.get("origin")
+        if origin is None:
+            return
+        hosts = {request.headers.get("host", ""),
+                 request.headers.get("x-forwarded-host", "").split(",")[0].strip()} - {""}
+        if urlparse(origin).netloc not in hosts:
+            raise HTTPException(403, "Cross-site request blocked")
+
     async def identity(
         request: Request,
         authorization: str = Header(default=""),
@@ -194,6 +222,7 @@ def create_app(settings=None, *, research_client=None):
         else:
             who = await session_identity(omni_session)
             if who:
+                reject_cross_site(request)
                 return who
         if not credential:
             if not services.capacity.allow_api("auth_failure", source, 20):
@@ -207,6 +236,7 @@ def create_app(settings=None, *, research_client=None):
             # A stale or placeholder bearer value must not hide a valid account session.
             who = await session_identity(omni_session)
             if who:
+                reject_cross_site(request)
                 return who
             if not services.capacity.allow_api("auth_failure", source, 20):
                 raise HTTPException(429, "Authentication rate limited", headers={"Retry-After": "60"})
@@ -316,6 +346,7 @@ def create_app(settings=None, *, research_client=None):
 
     @app.post("/api/auth/setup")
     async def auth_setup(body: SetupInput, request: Request, response: Response):
+        reject_cross_site(request)
         source = request.client.host if request.client else "unknown"
         if not services.capacity.allow_api("auth_setup", source, 10):
             raise HTTPException(429, "Too many setup attempts", headers={"Retry-After": "60"})
@@ -350,6 +381,7 @@ def create_app(settings=None, *, research_client=None):
 
     @app.post("/api/auth/login")
     async def auth_login(body: LoginInput, request: Request, response: Response):
+        reject_cross_site(request)
         email = body.email.strip().lower()
         source = request.client.host if request.client else "unknown"
         if not (
@@ -379,6 +411,7 @@ def create_app(settings=None, *, research_client=None):
 
     @app.post("/api/auth/logout")
     async def auth_logout(request: Request, response: Response):
+        reject_cross_site(request)
         cookie = request.cookies.get("omni_session")
         if cookie:
             await services.store.execute(

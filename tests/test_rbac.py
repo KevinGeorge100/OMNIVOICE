@@ -231,3 +231,68 @@ def test_owner_account_cannot_be_modified_or_deleted_through_the_api(client, org
     assert client.delete("/api/users/" + owner["id"]).status_code == 403
     assert client.patch("/api/users/missing", json={"role": "admin"}).status_code == 404
     assert client.delete("/api/users/missing").status_code == 404
+
+
+# --- CSRF: cookie-authenticated writes must be same-origin ---------------------------------
+
+def test_cross_origin_cookie_writes_are_blocked(client, org):
+    base = "/api/tenants/" + org["a"]["id"]
+    evil = {"Origin": "https://evil.example"}
+    assert client.post(base + "/leads", json=LEAD, headers=evil).status_code == 403
+    assert client.post(base + "/leads", json=LEAD, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert client.post(base + "/leads", json=LEAD, headers={"Origin": "null"}).status_code == 403
+    assert client.post("/api/auth/logout", headers=evil).status_code == 403
+    assert client.post("/api/users", headers=evil, json={
+        "name": "Mallory", "email": "m@example.com", "password": PASSWORD, "role": "admin",
+        "tenant_ids": []}).status_code == 403
+    assert client.get("/api/users", headers=evil).status_code == 200  # reads are not state-changing
+    assert [u["email"] for u in client.get("/api/users").json()].count("m@example.com") == 0
+
+
+def test_same_origin_and_non_browser_writes_still_work(client, org):
+    base = "/api/tenants/" + org["a"]["id"]
+    assert client.post(base + "/leads", json=LEAD, headers={"Origin": "http://testserver"}).status_code == 201
+    assert client.post(base + "/leads", json={**LEAD, "identifier": "+910000000002"},
+                       headers={"Origin": "https://voice.example.com",
+                                "X-Forwarded-Host": "voice.example.com"}).status_code == 201
+    assert client.post(base + "/leads", json={**LEAD, "identifier": "+910000000003"},
+                       headers={"Sec-Fetch-Site": "same-origin"}).status_code == 201
+    assert client.post(base + "/leads", json={**LEAD, "identifier": "+910000000004"}).status_code == 201
+
+
+def test_bearer_requests_are_exempt_from_the_origin_check(client, org):
+    headers = {**ADMIN, "Origin": "https://automation.example"}
+    assert client.post("/api/tenants/" + org["a"]["id"] + "/leads", json=LEAD, headers=headers).status_code == 201
+    client.cookies.clear()
+    assert client.post("/api/auth/login", headers={"Origin": "https://evil.example"},
+                       json={"email": "owner@example.com", "password": PASSWORD}).status_code == 403
+
+
+# --- expired sessions are purged periodically ---------------------------------------------
+
+def test_expired_sessions_are_purged_in_the_background(tmp_path):
+    import sqlite3
+    import time
+
+    database = tmp_path / "purge.db"
+    settings = Settings(
+        _env_file=None, database=database, silero_model=tmp_path / "missing.onnx",
+        admin_token="test-administrator-token", session_purge_interval_seconds=1,
+    )
+    with TestClient(create_app(settings)) as app_client:
+        assert app_client.post("/api/auth/setup", headers=ADMIN, json={
+            "name": "Owner", "email": "owner@example.com", "password": PASSWORD}).status_code == 200
+        with sqlite3.connect(database, timeout=10) as connection:
+            user_id = connection.execute("SELECT id FROM users").fetchone()[0]
+            connection.execute(
+                "INSERT INTO sessions VALUES ('old','%s','stalehash',?,?)" % user_id,
+                (time.time() - 10, time.time() - 100),
+            )
+        deadline = time.time() + 6
+        remaining = 1
+        while remaining and time.time() < deadline:
+            time.sleep(0.3)
+            with sqlite3.connect(database, timeout=10) as connection:
+                remaining = connection.execute("SELECT COUNT(*) FROM sessions WHERE id='old'").fetchone()[0]
+        assert remaining == 0
+        assert app_client.get("/api/auth/status").json()["authenticated"] is True  # live session kept
