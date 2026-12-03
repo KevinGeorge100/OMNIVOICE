@@ -509,3 +509,9 @@ footer { margin-top: 14px; padding-top: 22px; font-size: 10px; }
   footer { flex-direction: column; font-size: 9px; }
 }
 @media (prefers-reduced-motion: reduce) { .sidebar, .checklist-bar-fill { transition: none; } }
+
+/* Team panel (OV-047): enterprise checklist inside the member dialog */
+.check-list { margin: 0; padding: 10px 12px; border: 1px solid var(--border-medium); border-radius: var(--radius-sm); display: grid; gap: 8px; max-height: 160px; overflow: auto; }
+.check-list legend { padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--ink-secondary); }
+.check-row { display: flex; flex-direction: row; align-items: center; gap: 10px; font-size: 13px; color: var(--ink); }
+.check-row input { width: auto; margin: 0; }

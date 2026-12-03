@@ -86,6 +86,11 @@ if ($LASTEXITCODE -ne 0) {
     Write-Error "GATE 4 FAILED: Browser account sign-in check failed."
     exit $LASTEXITCODE
 }
+& $VenvPython tests/browser_team_check.py
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "GATE 4 FAILED: Browser team/roles check failed."
+    exit $LASTEXITCODE
+}
 Write-Host "[4/6] Browser E2E Check: PASSED" -ForegroundColor Green
 
 # --- GATE 5: Git Hygiene & Privacy Verification ---

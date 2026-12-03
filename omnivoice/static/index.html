@@ -120,6 +120,7 @@
           </svg></span>
         Phone numbers
       </button>
+      <button class="nav" data-page="team" data-min-role="owner" hidden><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>Team</button>
       <span class="nav-group">INSIGHTS &amp; SYSTEM</span>
       <button class="nav" data-page="analytics"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11m5 9V5m5 15v-7m5 7V9" /><path d="M2 20h20" /></svg></span>Analytics</button>
       <button class="nav" data-page="settings">
@@ -331,6 +332,10 @@
         </article>
       </section>
 
+      <section id="team" class="page">
+        <div class="section-banner"><div><h3>Team access</h3><p>The owner decides who can sign in and what each person may do. Roles: admin configures; operator adds leads and slots; read-only views.</p></div><button class="primary-btn" id="add-member" type="button" data-min-role="owner">＋ Add member</button></div>
+        <div id="team-list" class="panel"></div>
+      </section>
       <footer>
         <span>OMNIVOICE TECHNOLOGIES · TELEPHONY RUNTIME</span>
         <span>Intelligence on the line · v0.1.0</span>
@@ -363,6 +368,7 @@
   <div id="toast" role="status" class="toast" hidden></div>
   <script src="/static/app.js"></script>
   <script src="/static/operations.js"></script>
+  <script src="/static/team.js"></script>
 </body>
 
 </html>

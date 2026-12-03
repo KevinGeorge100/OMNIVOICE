@@ -14,6 +14,11 @@ let refreshInProgress = false;
 let modalReturnFocus = null;
 let navCloseTimer = null;
 let authSetupRequired = false;
+let role = "";
+const roleRank = { "read-only": 1, operator: 2, admin: 3, owner: 4 };
+const can = minimum => (roleRank[role] || 0) >= roleRank[minimum];
+// Pages whose header button writes data: hidden for roles that the server would reject.
+const pageActionRole = { overview: "admin", knowledge: "admin", lines: "admin", calls: "admin", actions: "admin" };
 
 const $ = id => document.getElementById(id);
 const esc = text => (text || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -39,7 +44,8 @@ function showPage(page) {
     calls: ["Call history", "Search sessions and inspect persisted conversation and timing data.", "Place call"],
     actions: ["Actions", "Caller confirmation gates state-changing business operations.", "Register tool"],
     analytics: ["Analytics", "Aggregates calculated from real tenant call records.", "Refresh analytics"],
-    settings: ["Settings", "Runtime readiness, providers, and retrieval mode.", "Refresh status"]
+    settings: ["Settings", "Runtime readiness, providers, and retrieval mode.", "Refresh status"],
+    team: ["Team", "Manage who can sign in and what each person may do.", ""]
   };
   const [title, desc, action] = titles[page] || titles.overview;
   const crumb = $("crumb");
@@ -49,12 +55,23 @@ function showPage(page) {
   const pageDesc = $("page-description");
   if (pageDesc) pageDesc.textContent = desc;
   const primaryAction = $("primary-action");
-  if (primaryAction) {
-    primaryAction.textContent = action;
-    primaryAction.hidden = page === "knowledge";
-  }
+  if (primaryAction) primaryAction.textContent = action;
+  applyRole();
   const toast = $("toast");
   if (toast) toast.hidden = true;
+}
+
+function applyRole() {
+  document.body.dataset.role = role || "none";
+  document.querySelectorAll("[data-min-role]").forEach(el => { el.hidden = !can(el.dataset.minRole); });
+  const primaryAction = $("primary-action");
+  if (primaryAction) {
+    primaryAction.hidden = currentPage === "knowledge" || currentPage === "team"
+      || !can(pageActionRole[currentPage] || "read-only");
+  }
+  const addFaq = $("add-faq");
+  if (addFaq) addFaq.hidden = !can("admin");
+  if (currentPage === "team" && role !== "owner") showPage("overview");
 }
 
 function modal(title, body, onSave, saveLabel = "Save") {
@@ -121,6 +138,7 @@ function login() {
 function connectWithToken() {
   modal("Connect to OmniVoice Console", `${field("API token", "token", "password", "Enter your admin or enterprise API token")}<p class="help">Use your configured server admin token to manage all enterprises, or an enterprise token to view scoped resources.</p>`, form => {
     token = form.get("token").trim();
+    role = "admin"; // API tokens carry no account role; the server still enforces what they may do
     sessionStorage.setItem("omni-token", token);
     refresh();
   }, "Connect console");
@@ -138,6 +156,7 @@ async function setupAccountAuth() {
     });
     authSetupRequired = !!status.setup_required;
     if (status.authenticated) {
+      role = status.user?.role || "";
       token = "__omnivoice_cookie__";
       sessionStorage.removeItem("omni-token");
       gate.hidden = true;
@@ -179,6 +198,7 @@ async function setupAccountAuth() {
       gate.hidden = true;
       document.body.classList.remove("console-locked");
       authSetupRequired = false;
+      role = result.user?.role || "";
       token = "__omnivoice_cookie__";
       sessionStorage.removeItem("omni-token");
       await refresh();
@@ -442,7 +462,7 @@ function render() {
           <span class="check-circle" aria-hidden="true">${s.done ? "✓" : ""}</span>
           <span>${s.label}</span>
         </div>
-        <button class="check-btn" type="button" data-check-action="${s.action}" ${s.done ? "disabled" : ""}>${s.done ? "Done" : s.btn}</button>
+        <button class="check-btn" type="button" data-check-action="${s.action}" ${s.done || (s.action !== "settings" && !can("admin")) ? "disabled" : ""}>${s.done ? "Done" : s.btn}</button>
       </div>
     `).join("");
   }
@@ -458,12 +478,12 @@ function render() {
 
   const knowledgeList = $("knowledge-list");
   if (knowledgeList) {
-    knowledgeList.innerHTML = knowledge.length ? table(["Source", "Type", "Direct answer", "Added", ""], knowledge.map(k => `<tr><td><b>${esc(k.title)}</b></td><td>${esc(k.kind)}</td><td>${badge(k.approved ? "Approved" : "Retrieval only")}</td><td>${new Date(k.created * 1000).toLocaleDateString()}</td><td><button class="secondary-btn btn-sm btn-danger" data-delete="${k.id}">Remove</button></td></tr>`)) : empty("A blank slate for your business knowledge.", "Upload a document or add your first approved FAQ.");
+    knowledgeList.innerHTML = knowledge.length ? table(["Source", "Type", "Direct answer", "Added", ""], knowledge.map(k => `<tr><td><b>${esc(k.title)}</b></td><td>${esc(k.kind)}</td><td>${badge(k.approved ? "Approved" : "Retrieval only")}</td><td>${new Date(k.created * 1000).toLocaleDateString()}</td><td>${can("admin") ? `<button class="secondary-btn btn-sm btn-danger" data-delete="${k.id}">Remove</button>` : ""}</td></tr>`)) : empty("A blank slate for your business knowledge.", "Upload a document or add your first approved FAQ.");
   }
 
   const linesList = $("lines-list");
   if (linesList) {
-    linesList.innerHTML = lines.length ? table(["Number", "Carrier", "Routing"], lines.map(l => `<tr><td><b>${esc(l.number)}</b></td><td>${esc(carrierLabel(l.provider))}</td><td><button class="secondary-btn btn-sm" data-connection="${l.id}">Connection details ↗</button></td></tr>`)) : empty("Bring your existing number.", "Register an Exotel, Vobiz, or Twilio phone line to configure inbound routing.");
+    linesList.innerHTML = lines.length ? table(["Number", "Carrier", "Routing"], lines.map(l => `<tr><td><b>${esc(l.number)}</b></td><td>${esc(carrierLabel(l.provider))}</td><td>${can("admin") ? `<button class="secondary-btn btn-sm" data-connection="${l.id}">Connection details ↗</button>` : ""}</td></tr>`)) : empty("Bring your existing number.", "Register an Exotel, Vobiz, or Twilio phone line to configure inbound routing.");
   }
 
   const toolsList = $("tools-list");
@@ -490,6 +510,8 @@ function render() {
     ].map(([k, v]) => `<div class="config-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
   }
   if (typeof renderOperations === "function") renderOperations();
+  if (typeof renderTeam === "function") renderTeam();
+  applyRole();
 }
 
 async function refresh() {
@@ -509,6 +531,7 @@ async function refresh() {
       knowledge = []; lines = []; calls = []; actions = []; bookings = []; tools = [];
     }
     if (typeof loadOperations === "function") await loadOperations();
+    if (typeof loadTeam === "function") await loadTeam();
     render();
     if (typeof connectLiveStream === "function") connectLiveStream();
   } catch (error) {
@@ -543,6 +566,7 @@ $("login-button").onclick = () => {
   if (token) {
     fetch("/api/auth/logout", { method: "POST" }).finally(() => {
       token = "";
+      role = "";
       tenantId = "";
       sessionStorage.clear();
       const toast = $("toast");
@@ -761,10 +785,11 @@ function setupCommandPalette() {
     ["calls", "Call history", "Operate"], ["actions", "Actions", "Operate"],
     ["workspace", "Voice agent", "Configure"], ["knowledge", "Knowledge", "Configure"],
     ["lines", "Phone numbers", "Configure"], ["analytics", "Analytics", "Insights"],
-    ["settings", "Settings", "System"]
+    ["settings", "Settings", "System"], ["team", "Team", "Configure"]
   ];
   let selected = 0;
-  const visible = () => pages.filter(([, title]) => title.toLowerCase().includes(input.value.trim().toLowerCase()));
+  const visible = () => pages.filter(([id, title]) => (id !== "team" || role === "owner")
+    && title.toLowerCase().includes(input.value.trim().toLowerCase()));
   function renderCommands() {
     const matches = visible();
     if (selected >= matches.length) selected = 0;
