@@ -47,6 +47,8 @@ from .models import (
     SetupInput,
     TenantInput,
     ToolInput,
+    UserInput,
+    UserUpdate,
 )
 from .providers import Groq
 from .rag import Embedder, Knowledge
@@ -160,7 +162,7 @@ def create_app(settings=None, *, research_client=None):
             )
         return response
 
-    async def session_identity(cookie: str | None):
+    async def session_user(cookie: str | None):
         if not cookie:
             return None
         session_row = await services.store.one(
@@ -169,6 +171,12 @@ def create_app(settings=None, *, research_client=None):
             (token_hash(cookie),),
         )
         if not session_row or session_row["expires"] <= time.time():
+            return None
+        return session_row
+
+    async def session_identity(cookie: str | None):
+        session_row = await session_user(cookie)
+        if not session_row:
             return None
         if session_row["role"] in {"owner", "admin"}:
             return "admin"
@@ -213,20 +221,54 @@ def create_app(settings=None, *, research_client=None):
         if who != "admin":
             raise HTTPException(403, "Administrator access required")
 
-    async def tenant_access(tenant_id: str, who=Depends(identity)):
-        if who not in ("admin", tenant_id):
-            if not who.startswith("member:"):
-                raise HTTPException(404, "Tenant not found")
+    async def owner(
+        who=Depends(identity),
+        authorization: str = Header(default=""),
+        omni_session: str | None = Cookie(default=None, alias="omni_session"),
+    ):
+        """Member management: the server admin token or a signed-in account with the owner role."""
+        if who != "admin":
+            raise HTTPException(403, "Owner access required")
+        admin_token = settings.admin_token.get_secret_value()
+        if (admin_token and authorization.startswith("Bearer ")
+                and secrets.compare_digest(authorization[7:], admin_token)):
+            return "server-admin"
+        row = await session_user(omni_session)
+        if row and row["role"] == "owner":
+            return row["user_id"]
+        raise HTTPException(403, "Owner access required")
+
+    role_rank = {"read-only": 1, "operator": 2, "admin": 3}
+
+    async def tenant_role(tenant_id: str, who: str):
+        """Effective role of an identity inside one tenant, or None when it has no access."""
+        if who in ("admin", tenant_id):
+            return "admin"  # server admin token, owner/admin account, or this tenant's own token
+        if who.startswith("member:"):
             member = await services.store.one(
                 "SELECT role FROM tenant_members WHERE tenant_id=? AND user_id=?",
                 (tenant_id, who.removeprefix("member:")),
             )
-            if not member:
+            if member and member["role"] in role_rank:
+                return member["role"]
+        return None
+
+    def tenant_requires(minimum: str):
+        async def dependency(tenant_id: str, who=Depends(identity)):
+            role = await tenant_role(tenant_id, who)
+            if role is None:
                 raise HTTPException(404, "Tenant not found")
-        tenant = await services.store.tenant(tenant_id)
-        if not tenant:
-            raise HTTPException(404, "Tenant not found")
-        return tenant
+            if role_rank[role] < role_rank[minimum]:
+                raise HTTPException(403, "Your role does not allow this action")
+            tenant = await services.store.tenant(tenant_id)
+            if not tenant:
+                raise HTTPException(404, "Tenant not found")
+            return tenant
+        return dependency
+
+    tenant_access = tenant_requires("read-only")  # any role may read
+    tenant_operator = tenant_requires("operator")  # operational data entry
+    tenant_manager = tenant_requires("admin")  # configuration, knowledge, lines, spend
 
     async def create_user_session(user_id: str, remember: bool):
         raw = secrets.token_urlsafe(32)
@@ -347,6 +389,101 @@ def create_app(settings=None, *, research_client=None):
         )
         return {"authenticated": False}
 
+    async def valid_member_tenants(tenant_ids: list[str]):
+        unique = list(dict.fromkeys(tenant_ids))
+        for tenant_id in unique:
+            if not await services.store.one("SELECT id FROM tenants WHERE id=?", (tenant_id,)):
+                raise HTTPException(422, "Unknown tenant in tenant_ids")
+        return unique
+
+    async def user_view(user_id: str):
+        row = await services.store.one(
+            "SELECT id,name,email,role,created FROM users WHERE id=?", (user_id,),
+        )
+        if not row:
+            return None
+        row["tenant_ids"] = [m["tenant_id"] for m in await services.store.rows(
+            "SELECT tenant_id FROM tenant_members WHERE user_id=? ORDER BY tenant_id", (user_id,),
+        )]
+        return row
+
+    async def set_memberships(user_id: str, role: str, tenant_ids: list[str]):
+        await services.store.execute("DELETE FROM tenant_members WHERE user_id=?", (user_id,))
+        if role in ("operator", "read-only"):
+            for tenant_id in tenant_ids:
+                await services.store.execute(
+                    "INSERT INTO tenant_members VALUES (?,?,?)", (tenant_id, user_id, role),
+                )
+
+    @app.get("/api/users", dependencies=[Depends(owner)])
+    async def list_users():
+        rows = await services.store.rows("SELECT id FROM users ORDER BY created")
+        return [await user_view(row["id"]) for row in rows]
+
+    @app.post("/api/users", status_code=201, dependencies=[Depends(owner)])
+    async def create_user(body: UserInput):
+        limit_api("user_admin", "owner", 30)
+        email = body.email.strip().lower()
+        tenant_ids = await valid_member_tenants(body.tenant_ids)
+        if body.role in ("operator", "read-only") and not tenant_ids:
+            raise HTTPException(422, "Operators and read-only members need at least one tenant")
+        if body.role == "admin" and tenant_ids:
+            raise HTTPException(422, "Administrators have access to every tenant; omit tenant_ids")
+        if await services.store.one("SELECT id FROM users WHERE email=?", (email,)):
+            raise HTTPException(409, "A user with that email already exists")
+        user_id = uuid4().hex
+        hashed = await asyncio.to_thread(password_hash, body.password)
+        try:
+            await services.store.execute(
+                "INSERT INTO users VALUES (?,?,?,?,?,?)",
+                (user_id, body.name.strip(), email, hashed, body.role, time.time()),
+            )
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "A user with that email already exists") from None
+        await set_memberships(user_id, body.role, tenant_ids)
+        return await user_view(user_id)
+
+    @app.patch("/api/users/{user_id}", dependencies=[Depends(owner)])
+    async def update_user(user_id: str, body: UserUpdate):
+        limit_api("user_admin", "owner", 30)
+        current = await services.store.one("SELECT id,role FROM users WHERE id=?", (user_id,))
+        if not current:
+            raise HTTPException(404, "User not found")
+        if current["role"] == "owner":
+            raise HTTPException(403, "The owner account cannot be changed here")
+        role = body.role or current["role"]
+        if body.tenant_ids is not None or body.role:
+            existing = [m["tenant_id"] for m in await services.store.rows(
+                "SELECT tenant_id FROM tenant_members WHERE user_id=?", (user_id,),
+            )]
+            tenant_ids = await valid_member_tenants(
+                body.tenant_ids if body.tenant_ids is not None else existing,
+            )
+            if role in ("operator", "read-only") and not tenant_ids:
+                raise HTTPException(422, "Operators and read-only members need at least one tenant")
+            if role == "admin":
+                tenant_ids = []
+            await services.store.execute("UPDATE users SET role=? WHERE id=?", (role, user_id))
+            await set_memberships(user_id, role, tenant_ids)
+        if body.password:
+            hashed = await asyncio.to_thread(password_hash, body.password)
+            await services.store.execute("UPDATE users SET password_hash=? WHERE id=?", (hashed, user_id))
+            await services.store.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+        return await user_view(user_id)
+
+    @app.delete("/api/users/{user_id}", status_code=204, dependencies=[Depends(owner)])
+    async def delete_user(user_id: str):
+        limit_api("user_admin", "owner", 30)
+        current = await services.store.one("SELECT id,role FROM users WHERE id=?", (user_id,))
+        if not current:
+            raise HTTPException(404, "User not found")
+        if current["role"] == "owner":
+            raise HTTPException(403, "The owner account cannot be deleted")
+        await services.store.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+        await services.store.execute("DELETE FROM tenant_members WHERE user_id=?", (user_id,))
+        await services.store.execute("DELETE FROM users WHERE id=?", (user_id,))
+        return Response(status_code=204)
+
     @app.get("/healthz")
     async def health():
         return {"status": "ok", "version": "0.1.0"}
@@ -403,7 +540,13 @@ def create_app(settings=None, *, research_client=None):
             state["capacity"] = services.capacity.snapshot()
             state["research_observability"] = services.research.snapshot()
         else:
-            state["active_calls"] = services.capacity.tenant_calls(who)
+            if who.startswith("member:"):
+                ids = [row["tenant_id"] for row in await services.store.rows(
+                    "SELECT tenant_id FROM tenant_members WHERE user_id=?", (who.removeprefix("member:"),),
+                )]
+                state["active_calls"] = sum(services.capacity.tenant_calls(item) for item in ids)
+            else:
+                state["active_calls"] = services.capacity.tenant_calls(who)
             state["capacity"] = {
                 "active_calls": state["active_calls"],
                 "tenant_call_limit": settings.tenant_max_calls,
@@ -415,6 +558,12 @@ def create_app(settings=None, *, research_client=None):
     async def tenants(who=Depends(identity)):
         if who == "admin":
             return await services.store.rows("SELECT id,name,created FROM tenants ORDER BY created DESC")
+        if who.startswith("member:"):
+            return await services.store.rows(
+                "SELECT t.id,t.name,t.created FROM tenants t JOIN tenant_members m ON m.tenant_id=t.id "
+                "WHERE m.user_id=? AND m.role IN ('operator','read-only') ORDER BY t.created DESC",
+                (who.removeprefix("member:"),),
+            )
         return await services.store.rows("SELECT id,name,created FROM tenants WHERE id=?", (who,))
 
     @app.post("/api/tenants", status_code=201, dependencies=[Depends(admin)])
@@ -438,7 +587,7 @@ def create_app(settings=None, *, research_client=None):
         )
 
     @app.post("/api/tenants/{tenant_id}/faqs", status_code=201)
-    async def faq(body: FAQInput, tenant=Depends(tenant_access)):
+    async def faq(body: FAQInput, tenant=Depends(tenant_manager)):
         limit_api("knowledge_write", tenant["id"], 12)
         item = await services.store.add_knowledge(
             tenant["id"], "faq", body.question, body.answer, body.approved
@@ -448,7 +597,7 @@ def create_app(settings=None, *, research_client=None):
         return {"id": item}
 
     @app.post("/api/tenants/{tenant_id}/leads", status_code=201)
-    async def create_lead(body: SalesLeadInput, tenant=Depends(tenant_access)):
+    async def create_lead(body: SalesLeadInput, tenant=Depends(tenant_operator)):
         limit_api("sales_write", tenant["id"], 30)
         try:
             lead_id = await services.sales.add_lead(tenant["id"], **body.model_dump())
@@ -457,7 +606,7 @@ def create_app(settings=None, *, research_client=None):
         return {"id": lead_id}
 
     @app.post("/api/tenants/{tenant_id}/demo-slots", status_code=201)
-    async def create_demo_slot(body: DemoSlotInput, tenant=Depends(tenant_access)):
+    async def create_demo_slot(body: DemoSlotInput, tenant=Depends(tenant_operator)):
         limit_api("sales_write", tenant["id"], 30)
         slot_id = await services.sales.add_slot(
             tenant["id"], body.start_at.isoformat(), body.end_at.isoformat(),
@@ -465,7 +614,7 @@ def create_app(settings=None, *, research_client=None):
         return {"id": slot_id}
 
     @app.post("/api/tenants/{tenant_id}/documents", status_code=201)
-    async def document(file: UploadFile = File(...), tenant=Depends(tenant_access)):
+    async def document(file: UploadFile = File(...), tenant=Depends(tenant_manager)):
         limit_api("knowledge_write", tenant["id"], 12)
         raw = await file.read(5 * 1024 * 1024 + 1)
         if len(raw) > 5 * 1024 * 1024:
@@ -497,7 +646,7 @@ def create_app(settings=None, *, research_client=None):
         return {"id": item, "characters": len(text)}
 
     @app.delete("/api/tenants/{tenant_id}/knowledge/{item_id}")
-    async def delete_knowledge(item_id: str, tenant=Depends(tenant_access)):
+    async def delete_knowledge(item_id: str, tenant=Depends(tenant_manager)):
         if not await services.store.delete_knowledge(tenant["id"], item_id):
             raise HTTPException(404, "Knowledge item not found")
         services.knowledge.invalidate(tenant["id"])
@@ -510,7 +659,7 @@ def create_app(settings=None, *, research_client=None):
         )
 
     @app.post("/api/tenants/{tenant_id}/lines", status_code=201)
-    async def add_line(body: LineInput, tenant=Depends(tenant_access)):
+    async def add_line(body: LineInput, tenant=Depends(tenant_manager)):
         line_id, stream_secret = uuid4().hex, secrets.token_urlsafe(32)
         try:
             await services.store.execute(
@@ -525,7 +674,7 @@ def create_app(settings=None, *, research_client=None):
         }
 
     @app.get("/api/tenants/{tenant_id}/lines/{line_id}/connection")
-    async def connection(line_id: str, tenant=Depends(tenant_access)):
+    async def connection(line_id: str, tenant=Depends(tenant_manager)):
         line = await services.store.one(
             "SELECT * FROM lines WHERE id=? AND tenant_id=?", (line_id, tenant["id"])
         )
@@ -697,7 +846,7 @@ def create_app(settings=None, *, research_client=None):
         return [*remote, *local]
 
     @app.post("/api/tenants/{tenant_id}/tools", dependencies=[Depends(admin)])
-    async def add_tool(body: ToolInput, tenant=Depends(tenant_access)):
+    async def add_tool(body: ToolInput, tenant=Depends(tenant_manager)):
         config = body.model_dump()
         if body.name in services.tool_registry.reserved_names():
             raise HTTPException(422, "Tool name is reserved by the agent registry")
@@ -715,7 +864,7 @@ def create_app(settings=None, *, research_client=None):
         return {"registered": body.name}
 
     @app.post("/api/tenants/{tenant_id}/dial")
-    async def dial(body: DialInput, tenant=Depends(tenant_access)):
+    async def dial(body: DialInput, tenant=Depends(tenant_manager)):
         limit_api("dial", tenant["id"], 6)
         snapshot = services.capacity.snapshot()
         if snapshot["saturated"] or services.capacity.tenant_calls(tenant["id"]) >= settings.tenant_max_calls:

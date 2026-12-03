@@ -99,6 +99,20 @@ class LoginInput(BaseModel):
     remember: bool = False
 
 
+class UserInput(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    email: str = Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(min_length=12, max_length=128)
+    role: Literal["admin", "operator", "read-only"]
+    tenant_ids: list[str] = Field(default_factory=list, max_length=50)
+
+
+class UserUpdate(BaseModel):
+    role: Literal["admin", "operator", "read-only"] | None = None
+    tenant_ids: list[str] | None = Field(default=None, max_length=50)
+    password: str | None = Field(default=None, min_length=12, max_length=128)
+
+
 class DialInput(BaseModel):
     line_id: str
     to: str = Field(pattern=r"^\+[1-9]\d{7,14}$")
