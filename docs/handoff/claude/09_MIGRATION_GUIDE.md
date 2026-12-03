@@ -2,7 +2,7 @@
 
 ## What moves
 - The Git repository (all local branches, the stash and worktrees are **local-only**: only `main` has an upstream). Back up the whole folder `C:\Projects\OMNIVOICE` including `.git` before any machine change, e.g. a zip or `git bundle create omnivoice.bundle --all` (read-only for the repo). Do not rely on GitHub: `codex/*`, `task/*` branches and the uncommitted work are not there.
-- Uncommitted work (8 modified files) and untracked `report_assets/`.
+- Untracked `report_assets/` (and this handoff ZIP). Everything else is committed and pushed (`main` = `origin/main`).
 - This handoff package (`docs/handoff/claude/`, root `CLAUDE.md`).
 
 ## What does NOT move (recreate by the user)
@@ -13,8 +13,8 @@
 2. Open the repo in Claude Code at `C:\Projects\OMNIVOICE`; confirm `CLAUDE.md` loads.
 3. Recreate `.venv`, install `-c requirements.lock -e .[dev,semantic,mcp]` (user confirms), run `pytest` (expect 340 pass on the current tree) and `ruff`.
 4. Restore `.env` from the user's secret store (never paste into chat).
-5. Decide with the user how to land the uncommitted auth/bookings work (see doc 08) before any new task.
-6. Update `docs/PROJECT_STATUS.md` and `docs/BACKLOG.md` after the first completed milestone (they are stale vs the working tree).
+5. Account auth/bookings are already merged (OV-035); start new work on a `task/OV-XXX` branch off `main` per `docs/process/ENGINEERING_PROCESS.md`.
+6. Update `docs/PROJECT_STATUS.md` and `docs/BACKLOG.md` after each completed milestone.
 7. Paste `10_FIRST_SESSION_PROMPT.md` as the first message.
 
 ## Mapping from the old workflow

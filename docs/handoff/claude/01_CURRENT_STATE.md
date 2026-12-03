@@ -1,6 +1,17 @@
-# 01 — Current State (verified 2026-12-02)
+# 01 — Current State (refreshed 2026-12-03; sections A and "Working tree" are the 2026-12-02 handoff snapshot)
 
-## A. Verified repository facts
+## Current state (2026-12-03, verified)
+| Item | Value |
+|---|---|
+| Branch / HEAD | `main` at `05cee54` (OV-044) = `origin/main`; work on `task/OV-XXX` branches |
+| CI | GitHub Actions `ci` green on `main`, run 47058824140 (ruff, `python -m pytest`, landing build) |
+| Release gate | `scripts/verify-dod.ps1` 6/6 on 2026-12-03: 348 passed, ruff clean, landing build, `browser_check.py` + `browser_account_check.py` (this is a local gate run, not CI) |
+| Merged since handoff | OV-035 account auth + bookings (hardened after independent review), OV-041 CI (plus a test deflake), OV-044 CI hygiene, process docs under `docs/process/` |
+| Still open | OV-038 (role enforcement, member provisioning, member tenant list, Origin/CSRF, session purge); OV-032/039 Railway deployment (blocked on account); Phase 2 items OV-036..OV-043 |
+| Untracked | `report_assets/` (do not touch) |
+| Deleted | merged `task/*` branches (OV-034, OV-035, OV-041 x3); `codex/*` and unmerged `task/OV-032-cloud-deployment` remain |
+
+## A. Verified repository facts (2026-12-02 handoff snapshot; superseded where the table above differs)
 | Item | Value |
 |---|---|
 | Path | `C:\Projects\OMNIVOICE` |

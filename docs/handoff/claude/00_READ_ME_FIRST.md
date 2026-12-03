@@ -1,6 +1,6 @@
 # 00 — READ ME FIRST (OmniVoice → Claude Pro / Claude Code handover)
 
-Prepared: 2026-12-02 by Claude Code (migration-preparation task; no application code was changed).
+Prepared: 2026-12-02 by Claude Code (migration-preparation task; no application code was changed). Refreshed 2026-12-03 after OV-035/OV-041/OV-044 merged (see doc 01 "Current state").
 Everything here was derived from the repository as found on that date. Anything not verified is marked **UNKNOWN**.
 
 ## What OmniVoice is
@@ -16,9 +16,9 @@ A single-worker, asynchronous Python 3.11 (FastAPI/uvicorn) voice application an
 7. `07_SETUP_AND_RUNBOOK.md`, `09_MIGRATION_GUIDE.md`, `10_FIRST_SESSION_PROMPT.md`.
 
 ## Five facts to internalise
-1. The working tree is **dirty** on branch `codex/final-demo-booking`: an unfinished-then-verified account-login feature plus bookings list exist **uncommitted and unpushed**. Preserve it.
-2. `docs/PROJECT_STATUS.md` is stale relative to the working tree (it says RBAC/user accounts do not exist; test count 279).
-3. Railway deployment (OV-032) has **never been done**; its prep lives on an unmerged branch.
+1. **Refreshed 2026-12-03.** Account sign-in, the bookings list, a configurable `Secure` cookie, GitHub CI and the Meta-style process (`docs/process/`) are **merged to `main` and pushed**. Work happens on short-lived `task/OV-XXX` branches off `main`. `report_assets/` is still untracked; preserve it. Role enforcement, member provisioning and CSRF are still open (OV-038).
+2. `docs/PROJECT_STATUS.md` and `docs/BACKLOG.md` were updated for OV-035 and OV-041; other sections may still lag (check doc 08).
+3. Railway deployment (OV-032) has **never been done**; its prep lives on an unmerged branch (`task/OV-032-cloud-deployment`).
 4. Real-PSTN evidence is thin: 3 historical Exotel calls (OV-005) and **one** controlled Vobiz call (2026-10-26, no business action). Latency numbers are server-side gateway numbers, not mouth-to-ear.
 5. Never describe local-loopback, synthetic or scripted results as real PSTN results.
 

@@ -8,7 +8,7 @@
 
 ## Open product decisions (do not decide silently)
 See the end of `02_PHASE2_PRODUCT_CONTRACT.md`: verified carrier; language matrix; RBAC role semantics; appointment model; outbound in launch gate; Railway region; whether `docs/PRD.md` is superseded.
-Also: how to land the uncommitted work (current branch vs a new `task/OV-*`), what to do with the 4 unmerged branches, the stash, and the two extra worktrees under `.codex/`.
+Also: what to do with the 4 unmerged branches, the stash, and the two extra worktrees under `.codex/`.
 
 ## Open technical questions
 - Does the Dockerfile CMD bind Railway's `PORT`? **RESOLVED for static configuration: PASS.** `CMD ["omnivoice", "serve", "--host", "0.0.0.0"]` has no `--port`; `omnivoice/cli.py` defaults `--port` to `int(os.environ.get("PORT", "8000"))` at runtime and hands host/port to uvicorn; `EXPOSE 8000` is metadata only; no hardcoded override, ARG/ENV `PORT`, or Railway/entrypoint config exists. Caveat: this is a source audit, **not** a successful Railway deployment. Still requiring deployment verification: public networking, WSS, SSE, `/healthz`, persistent storage at `/app/data`. (A non-numeric `PORT` would crash startup; Railway injects a number.)

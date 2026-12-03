@@ -24,7 +24,7 @@ First console visit (with the uncommitted auth) shows "Create your operator acco
 git diff --check
 powershell -ExecutionPolicy Bypass -File .\scripts\verify-dod.ps1   # 6 gates incl. Next.js build
 ```
-Last observed (handoff prep, read-only): pytest 340 passed; ruff clean. Browser E2E and `verify-dod.ps1` not run during handoff.
+Last observed (2026-12-03): `verify-dod.ps1` 6/6 (348 passed, ruff clean, landing build, both browser checks); GitHub CI green on main (run 47058824140).
 
 ## Docker / Railway
 `docker build` uses `Dockerfile` (single worker, `/app/data` volume). `docs/DEPLOYMENT.md` lists env contract and Railway/Fly/VPS notes. **No Railway project exists.** `PORT` handling passed a static source audit (see doc 03) but is not yet proven on Railway. Before first deploy verify: Railway public networking uses the injected `PORT`, volume mount at `/app/data`, `OMNI_PUBLIC_BASE_URL`, WSS/SSE through the proxy, `/healthz` and `/readyz`, SQLite backup, rollback plan.
