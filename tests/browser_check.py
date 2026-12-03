@@ -35,10 +35,14 @@ def main():
         )
         with (artifacts / "browser-server.log").open("w") as log:
             log.write("Browser workflow uses an isolated in-process ASGI server.\n")
-            listener = socket.socket()
-            listener.bind(("127.0.0.1", 0))
+            while True:  # Chromium refuses "unsafe" ports (e.g. 6665-6669); retry until a safe one
+                listener = socket.socket()
+                listener.bind(("127.0.0.1", 0))
+                port = listener.getsockname()[1]
+                if port >= 10000:
+                    break
+                listener.close()
             listener.listen(128)
-            port = listener.getsockname()[1]
             server = uvicorn.Server(
                 uvicorn.Config(
                     create_app(settings), host="127.0.0.1", port=port, access_log=False, log_level="warning"

@@ -15,10 +15,19 @@
     <div class="auth-panel">
       <div class="auth-mark" aria-hidden="true">OV</div>
       <p class="eyebrow">OMNIVOICE / OPERATIONS</p>
-      <h1>Connect to your workspace</h1>
-      <p>Use your configured admin or enterprise API token to open the operations console.</p>
-      <button id="auth-connect" class="primary-btn" type="button">Connect console</button>
-      <small>Credentials are used for this console session.</small>
+      <h1 id="auth-title">Sign in to your workspace</h1>
+      <p id="auth-description">Use your OmniVoice account to open the operations console.</p>
+      <form id="auth-form">
+        <label id="auth-name-label" class="field" hidden>Full name<input id="auth-name" name="name" autocomplete="name" minlength="2"></label>
+        <label class="field">Email<input id="auth-email" name="email" type="email" autocomplete="username" required></label>
+        <label class="field">Password<input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="12" required></label>
+        <label id="auth-remember-label" class="checkbox-label"><input id="auth-remember" name="remember" type="checkbox"> Keep me signed in</label>
+        <p id="auth-error" class="form-error" role="alert"></p>
+        <button id="auth-submit" class="primary-btn" type="submit">Sign in</button>
+      </form>
+      <p class="help">Or connect with a server admin or enterprise API token.</p>
+      <button id="auth-connect" class="secondary-btn" type="button">Connect console</button>
+      <small>Your session is stored securely in an HttpOnly cookie.</small>
     </div>
   </div>
   <aside class="sidebar">
@@ -305,6 +314,8 @@
           <button type="button" data-action-filter="cancelled">Cancelled</button>
         </div>
         <div id="actions-list" class="panel"></div>
+        <h3 class="section-title">Confirmed bookings</h3>
+        <div id="bookings-list" class="panel"></div>
       </section>
 
       <section id="analytics" class="page"><div class="section-banner"><div><h3>Usage and performance</h3><p>Aggregated from persisted tenant calls. Server first-audio values exclude carrier transit and acoustic playback.</p></div></div><div id="analytics-summary" class="ops-metrics"></div><div id="analytics-charts" class="ops-grid"></div></section>

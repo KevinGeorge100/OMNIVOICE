@@ -7,11 +7,13 @@ let knowledge = [];
 let lines = [];
 let calls = [];
 let actions = [];
+let bookings = [];
 let tools = [];
 let submitHandler = null;
 let refreshInProgress = false;
 let modalReturnFocus = null;
 let navCloseTimer = null;
+let authSetupRequired = false;
 
 const $ = id => document.getElementById(id);
 const esc = text => (text || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -86,7 +88,7 @@ function notify(message) {
 
 async function api(path, options = {}) {
   const headers = { ...options.headers };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (token && token !== "__omnivoice_cookie__") headers["Authorization"] = `Bearer ${token}`;
   if (!(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
   const res = await fetch(path, { ...options, headers });
   if (res.status === 401) {
@@ -111,11 +113,98 @@ function requireTenant() {
 }
 
 function login() {
+  document.getElementById("auth-gate")?.removeAttribute("hidden");
+  document.body.classList.add("console-locked");
+  document.getElementById("auth-password")?.focus();
+}
+
+function connectWithToken() {
   modal("Connect to OmniVoice Console", `${field("API token", "token", "password", "Enter your admin or enterprise API token")}<p class="help">Use your configured server admin token to manage all enterprises, or an enterprise token to view scoped resources.</p>`, form => {
     token = form.get("token").trim();
     sessionStorage.setItem("omni-token", token);
     refresh();
   }, "Connect console");
+}
+async function setupAccountAuth() {
+  const gate = $("auth-gate");
+  const form = $("auth-form");
+  if (!gate || !form) return;
+
+  let signedIn = false;
+  try {
+    const status = await fetch("/api/auth/status", { headers: { "Cache-Control": "no-store" } }).then(async response => {
+      if (!response.ok) throw new Error("Could not inspect sign-in status.");
+      return response.json();
+    });
+    authSetupRequired = !!status.setup_required;
+    if (status.authenticated) {
+      token = "__omnivoice_cookie__";
+      sessionStorage.removeItem("omni-token");
+      gate.hidden = true;
+      document.body.classList.remove("console-locked");
+      signedIn = true;
+    }
+  } catch (error) {
+    $("auth-error").textContent = error.message;
+  }
+
+  configureAuthForm();
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const submit = $("auth-submit");
+    const error = $("auth-error");
+    submit.disabled = true;
+    error.textContent = "";
+    const data = new FormData(form);
+    const payload = {
+      email: String(data.get("email") || "").trim(),
+      password: String(data.get("password") || ""),
+    };
+    if (authSetupRequired) payload.name = String(data.get("name") || "").trim();
+    payload.remember = data.has("remember");
+    try {
+      const response = await fetch(authSetupRequired ? "/api/auth/setup" : "/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json().catch(() => ({ detail: "Sign-in request failed." }));
+      if (!response.ok) throw new Error(result.detail || "Sign-in request failed.");
+      gate.hidden = true;
+      document.body.classList.remove("console-locked");
+      authSetupRequired = false;
+      token = "__omnivoice_cookie__";
+      sessionStorage.removeItem("omni-token");
+      await refresh();
+    } catch (failure) {
+      error.textContent = failure.message;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+  // The submit handler must exist even when the page loads already signed in,
+  // otherwise signing out and back in would fall through to a native form submit.
+  if (signedIn) await refresh();
+}
+
+function configureAuthForm() {
+  const nameLabel = $("auth-name-label");
+  const rememberLabel = $("auth-remember-label");
+  const nameInput = $("auth-name");
+  const passwordInput = $("auth-password");
+  if (nameLabel) nameLabel.hidden = !authSetupRequired;
+  if (rememberLabel) rememberLabel.hidden = authSetupRequired;
+  if (nameInput) nameInput.required = authSetupRequired;
+  if (passwordInput) {
+    passwordInput.autocomplete = authSetupRequired ? "new-password" : "current-password";
+    passwordInput.minLength = authSetupRequired ? 12 : 1;
+  }
+  $("auth-title").textContent = authSetupRequired ? "Create your operator account" : "Sign in to your workspace";
+  $("auth-description").textContent = authSetupRequired
+    ? "Create the first secure owner account for this OmniVoice installation."
+    : "Use your OmniVoice account to open the operations console.";
+  $("auth-submit").textContent = authSetupRequired ? "Create account" : "Sign in";
 }
 
 function createTenant() {
@@ -395,7 +484,7 @@ function render() {
 }
 
 async function refresh() {
-  if (refreshInProgress || !token) return;
+  if (refreshInProgress || (!token)) return;
   refreshInProgress = true;
   try {
     [state, tenants] = await Promise.all([api("/api/status"), api("/api/tenants")]);
@@ -406,9 +495,9 @@ async function refresh() {
       picker.value = tenantId;
     }
     if (tenantId) {
-      [knowledge, lines, calls, actions, tools] = await Promise.all(["knowledge", "lines", "calls?limit=25", "actions", "tools"].map(s => api(route(s))));
+      [knowledge, lines, calls, actions, bookings, tools] = await Promise.all(["knowledge", "lines", "calls?limit=25", "actions", "bookings", "tools"].map(s => api(route(s))));
     } else {
-      knowledge = []; lines = []; calls = []; actions = []; tools = [];
+      knowledge = []; lines = []; calls = []; actions = []; bookings = []; tools = [];
     }
     if (typeof loadOperations === "function") await loadOperations();
     render();
@@ -440,18 +529,27 @@ $("modal").addEventListener("close", () => {
   modalReturnFocus = null;
 });
 
+$("auth-connect")?.addEventListener("click", connectWithToken);
 $("login-button").onclick = () => {
   if (token) {
-    token = "";
-    tenantId = "";
-    sessionStorage.clear();
-    const toast = $("toast");
-    if (toast) toast.hidden = true;
-    state = {}; knowledge = []; lines = []; calls = []; actions = []; tools = [];
-    if (typeof disconnectLiveStream === "function") disconnectLiveStream();
-    const picker = $("tenant-picker");
-    if (picker) picker.innerHTML = '<option value="">Select an enterprise</option>';
-    render();
+    fetch("/api/auth/logout", { method: "POST" }).finally(() => {
+      token = "";
+      tenantId = "";
+      sessionStorage.clear();
+      const toast = $("toast");
+      if (toast) toast.hidden = true;
+      state = {}; knowledge = []; lines = []; calls = []; actions = []; bookings = []; tools = [];
+      if (typeof disconnectLiveStream === "function") disconnectLiveStream();
+      const picker = $("tenant-picker");
+      if (picker) picker.innerHTML = '<option value="">Select an enterprise</option>';
+      authSetupRequired = false;
+      configureAuthForm();
+      $("auth-gate").hidden = false;
+      document.body.classList.add("console-locked");
+      $("auth-email").value = "";
+      $("auth-password").value = "";
+      render();
+    });
   } else {
     login();
   }
@@ -709,7 +807,7 @@ function setupCommandPalette() {
 document.addEventListener("DOMContentLoaded", () => {
   setupMobileNavigation();
   setupThemeToggle();
-  $("auth-connect")?.addEventListener("click", login);
+  setupAccountAuth();
   setupCommandPalette();
   showPage(currentPage);
   render();

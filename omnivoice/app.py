@@ -16,8 +16,20 @@ from uuid import uuid4
 from xml.sax.saxutils import escape, quoteattr
 
 import httpx
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile, WebSocket
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi import (
+    Cookie,
+    Depends,
+    FastAPI,
+    File,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    WebSocket,
+)
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pypdf import PdfReader
 
@@ -25,13 +37,23 @@ from .actions import ActionEngine, validate_public_url, validate_tool
 from .capacity import Capacity
 from .config import Settings
 from .events import TenantEvents
-from .models import DemoSlotInput, DialInput, FAQInput, LineInput, SalesLeadInput, TenantInput, ToolInput
+from .models import (
+    DemoSlotInput,
+    DialInput,
+    FAQInput,
+    LineInput,
+    LoginInput,
+    SalesLeadInput,
+    SetupInput,
+    TenantInput,
+    ToolInput,
+)
 from .providers import Groq
 from .rag import Embedder, Knowledge
 from .research_observability import ResearchObserver
 from .sales import SalesService, register_sales_tools
 from .session import CallSession
-from .store import Store, token_hash
+from .store import Store, password_hash, password_matches, token_hash
 from .tools import ToolRegistry, register_business_profile
 from .transport import MediaTransport
 from .vad import SileroFactory
@@ -138,17 +160,33 @@ def create_app(settings=None, *, research_client=None):
             )
         return response
 
-    async def identity(request: Request, authorization: str = Header(default="")):
+    async def identity(
+        request: Request,
+        authorization: str = Header(default=""),
+        omni_session: str | None = Cookie(default=None, alias="omni_session"),
+    ):
         source = request.client.host if request.client else "unknown"
-        if not authorization.startswith("Bearer "):
+        credential = ""
+        if authorization.startswith("Bearer "):
+            credential = authorization[7:]
+        elif omni_session:
+            session_row = await services.store.one(
+                "SELECT s.user_id,s.expires,u.role,u.email FROM sessions s "
+                "JOIN users u ON u.id=s.user_id WHERE s.token_hash=?",
+                (token_hash(omni_session),),
+            )
+            if session_row and session_row["expires"] > time.time():
+                if session_row["role"] in {"owner", "admin"}:
+                    return "admin"
+                return "member:" + session_row["user_id"]
+        if not credential:
             if not services.capacity.allow_api("auth_failure", source, 20):
                 raise HTTPException(429, "Authentication rate limited", headers={"Retry-After": "60"})
-            raise HTTPException(401, "A bearer token is required")
-        token = authorization[7:]
+            raise HTTPException(401, "Sign in required")
         admin = settings.admin_token.get_secret_value()
-        if admin and secrets.compare_digest(token, admin):
+        if admin and secrets.compare_digest(credential, admin):
             return "admin"
-        row = await services.store.one("SELECT id FROM tenants WHERE token_hash=?", (token_hash(token),))
+        row = await services.store.one("SELECT id FROM tenants WHERE token_hash=?", (token_hash(credential),))
         if not row:
             if not services.capacity.allow_api("auth_failure", source, 20):
                 raise HTTPException(429, "Authentication rate limited", headers={"Retry-After": "60"})
@@ -165,11 +203,107 @@ def create_app(settings=None, *, research_client=None):
 
     async def tenant_access(tenant_id: str, who=Depends(identity)):
         if who not in ("admin", tenant_id):
-            raise HTTPException(404, "Tenant not found")
+            if not who.startswith("member:"):
+                raise HTTPException(404, "Tenant not found")
+            member = await services.store.one(
+                "SELECT role FROM tenant_members WHERE tenant_id=? AND user_id=?",
+                (tenant_id, who.removeprefix("member:")),
+            )
+            if not member:
+                raise HTTPException(404, "Tenant not found")
         tenant = await services.store.tenant(tenant_id)
         if not tenant:
             raise HTTPException(404, "Tenant not found")
         return tenant
+
+    async def create_user_session(user_id: str, remember: bool):
+        raw = secrets.token_urlsafe(32)
+        now = time.time()
+        expires = now + (30 * 86400 if remember else 12 * 3600)
+        await services.store.execute(
+            "INSERT INTO sessions VALUES (?,?,?,?,?)",
+            (uuid4().hex, user_id, token_hash(raw), expires, now),
+        )
+        await services.store.execute(
+            "DELETE FROM sessions WHERE expires<=?", (now,),
+        )
+        return raw, expires
+
+    def cookie_secure(request: Request) -> bool:
+        # "auto": Secure when this request arrived over HTTPS (directly or via a proxy that
+        # sets X-Forwarded-Proto), so plain-HTTP local use keeps working while HTTPS
+        # deployments never issue a cookie that can travel in clear. "true"/"false" force it.
+        mode = settings.cookie_secure
+        if mode != "auto":
+            return mode == "true"
+        forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+        return request.url.scheme == "https" or forwarded == "https"
+
+    @app.get("/api/auth/status")
+    async def auth_status(request: Request):
+        cookie = request.cookies.get("omni_session")
+        if cookie:
+            row = await services.store.one(
+                "SELECT s.expires,u.id,u.name,u.email,u.role FROM sessions s "
+                "JOIN users u ON u.id=s.user_id WHERE s.token_hash=?",
+                (token_hash(cookie),),
+            )
+            if row and row["expires"] > time.time():
+                return {
+                    "authenticated": True,
+                    "user": {key: row[key] for key in ("id", "name", "email", "role")},
+                }
+        return {
+            "authenticated": False,
+            "setup_required": await services.store.one("SELECT id FROM users LIMIT 1") is None,
+        }
+
+    @app.post("/api/auth/setup")
+    async def auth_setup(body: SetupInput, request: Request, response: Response):
+        if await services.store.one("SELECT id FROM users LIMIT 1"):
+            raise HTTPException(409, "Initial setup is already complete")
+        email = body.email.strip().lower()
+        user_id = uuid4().hex
+        await services.store.execute(
+            "INSERT INTO users VALUES (?,?,?,?,?,?)",
+            (user_id, body.name.strip(), email, password_hash(body.password), "owner", time.time()),
+        )
+        raw, expires = await create_user_session(user_id, remember=True)
+        response.set_cookie(
+            "omni_session", raw, max_age=int(expires - time.time()),
+            httponly=True, samesite="lax", secure=cookie_secure(request),
+        )
+        return {"authenticated": True, "user": {"id": user_id, "name": body.name.strip(), "email": email, "role": "owner"}}
+
+    @app.post("/api/auth/login")
+    async def auth_login(body: LoginInput, request: Request, response: Response):
+        email = body.email.strip().lower()
+        row = await services.store.one(
+            "SELECT id,name,email,password_hash,role FROM users WHERE email=?", (email,),
+        )
+        if not row or not password_matches(body.password, row["password_hash"]):
+            raise HTTPException(401, "Email or password is incorrect")
+        raw, expires = await create_user_session(row["id"], body.remember)
+        response.set_cookie(
+            "omni_session", raw, max_age=int(expires - time.time()),
+            httponly=True, samesite="lax", secure=cookie_secure(request),
+        )
+        return {
+            "authenticated": True,
+            "user": {key: row[key] for key in ("id", "name", "email", "role")},
+        }
+
+    @app.post("/api/auth/logout")
+    async def auth_logout(request: Request, response: Response):
+        cookie = request.cookies.get("omni_session")
+        if cookie:
+            await services.store.execute(
+                "DELETE FROM sessions WHERE token_hash=?", (token_hash(cookie),),
+            )
+        response.delete_cookie(
+            "omni_session", httponly=True, samesite="lax", secure=cookie_secure(request),
+        )
+        return {"authenticated": False}
 
     @app.get("/healthz")
     async def health():
@@ -496,6 +630,18 @@ def create_app(settings=None, *, research_client=None):
     async def actions(tenant=Depends(tenant_access)):
         return await services.store.rows(
             "SELECT id,call_id,tool,summary,status,created FROM actions WHERE tenant_id=? ORDER BY created DESC LIMIT 100",
+            (tenant["id"],),
+        )
+
+    @app.get("/api/tenants/{tenant_id}/bookings")
+    async def bookings(tenant=Depends(tenant_access)):
+        return await services.store.rows(
+            "SELECT b.id,b.call_id,b.lead_id,l.name AS lead_name,b.slot_id,"
+            "s.start_at,s.end_at,b.status,b.created_at "
+            "FROM demo_bookings b "
+            "JOIN leads l ON l.id=b.lead_id AND l.tenant_id=b.tenant_id "
+            "JOIN demo_slots s ON s.id=b.slot_id AND s.tenant_id=b.tenant_id "
+            "WHERE b.tenant_id=? ORDER BY b.created_at DESC LIMIT 100",
             (tenant["id"],),
         )
 

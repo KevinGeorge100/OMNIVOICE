@@ -1,0 +1,90 @@
+"""Isolated browser check of operator account setup, session reload, logout and sign-in (OV-035).
+
+Uses an in-process server and a temporary database; never touches the user's enterprise DB.
+"""
+
+import socket
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+import uvicorn
+from playwright.sync_api import sync_playwright
+
+
+def main():
+    root = Path(__file__).resolve().parents[1]
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+
+    from omnivoice.app import create_app
+    from omnivoice.config import Settings
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+        settings = Settings(
+            _env_file=None, database=Path(directory) / "account.db",
+            admin_token="isolated-account-test-token", semantic_enabled=False,
+        )
+        while True:  # Chromium refuses "unsafe" ports (e.g. 6665-6669); retry until a safe one
+            listener = socket.socket()
+            listener.bind(("127.0.0.1", 0))
+            port = listener.getsockname()[1]
+            if port >= 10000:
+                break
+            listener.close()
+        listener.listen(128)
+        server = uvicorn.Server(uvicorn.Config(
+            create_app(settings), host="127.0.0.1", port=port, access_log=False, log_level="warning",
+        ))
+        threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True).start()
+        for _ in range(60):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/healthz", timeout=0.5)
+                break
+            except OSError:
+                time.sleep(0.25)
+        password = "correct-horse-battery"
+        checks = []
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel="msedge", headless=True)
+            page = browser.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(f"http://127.0.0.1:{port}")
+            page.get_by_role("heading", name="Create your operator account").wait_for()
+            page.fill("#auth-name", "QA Owner")
+            page.fill("#auth-email", "qa@example.com")
+            page.fill("#auth-password", password)
+            page.click("#auth-submit")
+            disconnect = page.get_by_role("button", name="Disconnect", exact=True)
+            disconnect.wait_for()
+            checks.append("account setup")
+            assert page.locator("#bookings-list").count() == 1
+            checks.append("bookings panel")
+            page.reload()
+            disconnect.wait_for()
+            checks.append("session survives reload")
+            disconnect.click()
+            page.get_by_role("heading", name="Sign in to your workspace").wait_for()
+            checks.append("logout")
+            page.fill("#auth-email", "qa@example.com")
+            page.fill("#auth-password", "wrong-password-xx")
+            page.click("#auth-submit")
+            page.wait_for_selector("#auth-error:not(:empty)")
+            assert page.inner_text("#auth-error") == "Email or password is incorrect"
+            checks.append("rejected bad password")
+            page.fill("#auth-password", password)
+            page.click("#auth-submit")
+            disconnect.wait_for()
+            checks.append("sign in after reload+logout")
+            assert not errors, errors
+            browser.close()
+        server.should_exit = True
+        print({"result": "passed", "checks": checks})
+
+
+if __name__ == "__main__":
+    main()

@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     admin_token: SecretStr = SecretStr("")
     database: Path = Path("data/omnivoice.db")
     public_base_url: str = ""
+    cookie_secure: Literal["auto", "true", "false"] = "auto"
     sarvam_api_key: SecretStr = SecretStr("")
     gnani_api_key: SecretStr = Field(
         default=SecretStr(""), validation_alias=AliasChoices("GNANI_API_KEY", "OMNI_GNANI_API_KEY")

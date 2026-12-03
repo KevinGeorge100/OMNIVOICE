@@ -60,7 +60,7 @@ OmniVoice is currently an **asynchronous, single-worker Python 3.11 voice applic
 * **Production Database**: Uses local SQLite. No PostgreSQL support or database migration tooling (Alembic).
 * **Call Audio Storage**: Zero audio recording persistence. Audio is streamed ephemerally in-memory and discarded.
 * **Client SDKs**: No standalone Python or npm SDK packages currently exist in the repository; marketing code showcase displays direct REST API integrations (OV-004), and SDK packages remain planned for OV-018.
-* **Granular RBAC**: Access control is binary (`admin` vs `tenant_id`). No user accounts, teams, or audit logs.
+* **Granular RBAC**: Bearer access is binary (`admin` vs tenant token). OV-035 (task branch `task/OV-035-account-auth-bookings`, uncommitted until owner approval) adds operator accounts: first-owner setup, login/logout, hashed sessions in an HttpOnly cookie (`Secure` per `OMNI_COOKIE_SECURE`). Still missing: operator/read-only roles, member provisioning (`tenant_members` is read but never written), login throttling, CSRF tokens and an audit log (OV-038).
 
 ---
 
@@ -90,7 +90,7 @@ OmniVoice is currently an **asynchronous, single-worker Python 3.11 voice applic
 
 * **Engine**: Local file-based SQLite database via `aiosqlite` (`data/omnivoice.db`).
 * **Configuration**: `PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;`.
-* **Tables**: `tenants`, `knowledge`, `lines`, `tools`, `calls`, `actions`, `leads`, `demo_slots`, `demo_bookings`, `followups`.
+* **Tables**: `tenants`, `knowledge`, `lines`, `tools`, `calls`, `actions`, `leads`, `demo_slots`, `demo_bookings`, `followups`, plus (OV-035) `users`, `sessions`, `tenant_members`.
 * **In-Memory Volatility**: Active call sessions (`services.active`), conversation history (rolling 20 turns), and FAISS vector indices exist strictly in local process memory. A process restart terminates all active calls.
 
 ---

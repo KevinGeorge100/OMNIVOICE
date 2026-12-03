@@ -26,6 +26,88 @@ def client(tmp_path):
 ADMIN = {"Authorization": "Bearer test-administrator-token"}
 
 
+def test_account_setup_login_status_and_logout(client):
+    status = client.get("/api/auth/status")
+    assert status.status_code == 200
+    assert status.json()["setup_required"] is True
+    setup = client.post("/api/auth/setup", json={
+        "name": "Kevin Operator",
+        "email": "kevin@example.com",
+        "password": "secure-passphrase",
+    })
+    assert setup.status_code == 200
+    assert setup.json()["user"]["role"] == "owner"
+    assert "omni_session" in setup.cookies
+    assert client.get("/api/auth/status").json()["authenticated"] is True
+    assert client.get("/api/tenants").status_code == 200
+    assert client.post("/api/auth/setup", json={
+        "name": "Second Owner",
+        "email": "second@example.com",
+        "password": "another-passphrase",
+    }).status_code == 409
+    assert client.post("/api/auth/logout").status_code == 200
+    assert client.get("/api/auth/status").json()["authenticated"] is False
+    assert client.post("/api/auth/login", json={
+        "email": "wrong@example.com",
+        "password": "secure-passphrase",
+    }).status_code == 401
+    login = client.post("/api/auth/login", json={
+        "email": "KEVIN@example.com",
+        "password": "secure-passphrase",
+        "remember": True,
+    })
+    assert login.status_code == 200
+    assert login.json()["authenticated"] is True
+    assert client.get("/api/tenants").status_code == 200
+
+
+def _session_cookie_header(response):
+    return next(
+        value for name, value in response.headers.multi_items()
+        if name.lower() == "set-cookie" and value.startswith("omni_session=")
+    ).lower()
+
+
+def _setup_payload(email="owner@example.com"):
+    return {"name": "Cookie Owner", "email": email, "password": "secure-passphrase"}
+
+
+def test_session_cookie_is_httponly_and_plain_http_is_not_secure(client):
+    setup = client.post("/api/auth/setup", json=_setup_payload())
+    header = _session_cookie_header(setup)
+    assert "httponly" in header and "samesite=lax" in header
+    assert "secure" not in header.replace("samesite", "")
+
+
+def test_session_cookie_secure_when_request_is_https_via_proxy(client):
+    response = client.post(
+        "/api/auth/setup", json=_setup_payload(), headers={"X-Forwarded-Proto": "https"},
+    )
+    assert response.status_code == 200
+    assert "; secure" in _session_cookie_header(response)
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"), [("true", True), ("false", False)],
+)
+def test_cookie_secure_setting_overrides_auto_detection(tmp_path, mode, expected):
+    settings = Settings(
+        _env_file=None, database=tmp_path / "cookie.db", admin_token="t", cookie_secure=mode,
+    )
+    with TestClient(create_app(settings)) as forced:
+        headers = {"X-Forwarded-Proto": "https"} if mode == "false" else {}
+        response = forced.post("/api/auth/setup", json=_setup_payload(), headers=headers)
+        assert response.status_code == 200
+        assert ("; secure" in _session_cookie_header(response)) is expected
+
+
+def test_logout_expires_cookie_with_matching_attributes(client):
+    client.post("/api/auth/setup", json=_setup_payload())
+    response = client.post("/api/auth/logout", headers={"X-Forwarded-Proto": "https"})
+    header = _session_cookie_header(response)
+    assert "max-age=0" in header and "httponly" in header and "; secure" in header
+
+
 def create(client, name):
     result = client.post("/api/tenants", headers=ADMIN, json={"name": name, "greeting": "Test greeting"})
     assert result.status_code == 201
@@ -71,6 +153,8 @@ def test_sales_fixture_entry_is_tenant_scoped_and_bounded(client):
     assert {"lookup_lead", "check_demo_slots", "schedule_demo", "create_followup"} <= {
         tool["name"] for tool in listed
     }
+    assert client.get(prefix + "/bookings", headers=auth).json() == []
+    assert client.get(f"/api/tenants/{b['id']}/bookings", headers=auth).status_code == 404
 
 
 def test_document_ingestion_and_deletion(client):

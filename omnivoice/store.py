@@ -64,7 +64,35 @@ CREATE TABLE IF NOT EXISTS followups (
  status TEXT NOT NULL, created_at REAL NOT NULL,
  FOREIGN KEY(tenant_id, lead_id) REFERENCES leads(tenant_id, id));
 CREATE INDEX IF NOT EXISTS followups_tenant_lead ON followups(tenant_id, lead_id);
+CREATE TABLE IF NOT EXISTS users (
+ id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
+ password_hash TEXT NOT NULL, role TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (
+ id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+ token_hash TEXT NOT NULL UNIQUE, expires REAL NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS tenant_members (
+ tenant_id TEXT NOT NULL REFERENCES tenants(id), user_id TEXT NOT NULL REFERENCES users(id),
+ role TEXT NOT NULL, PRIMARY KEY(tenant_id,user_id));
 """
+
+
+def password_hash(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 200_000)
+    return "pbkdf2_sha256$200000$" + salt.hex() + "$" + digest.hex()
+
+
+def password_matches(password: str, encoded: str) -> bool:
+    try:
+        algorithm, rounds, salt_hex, digest_hex = encoded.split("$", 3)
+        if algorithm != "pbkdf2_sha256":
+            return False
+        digest = hashlib.pbkdf2_hmac(
+            "sha256", password.encode(), bytes.fromhex(salt_hex), int(rounds),
+        )
+        return secrets.compare_digest(digest.hex(), digest_hex)
+    except (ValueError, TypeError):
+        return False
 
 
 class Store:

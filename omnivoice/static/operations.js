@@ -280,6 +280,11 @@ function renderActionsOperations() {
       return `<tr><td><b>${opsEsc(action.tool)}</b></td><td class="mono">${opsEsc((action.call_id || "").slice(0, 10) || "—")}</td><td>${opsEsc(action.summary)}</td><td>${opsPill(label, tone)}</td><td>${opsDate(action.created)}</td><td><button type="button" class="secondary-btn btn-sm" data-action-id="${opsEsc(action.id)}">Inspect</button></td></tr>`;
     })
   ) : opsEmpty(actionFilter === "all" ? "No action history" : "No actions in this state", actionFilter === "all" ? "Caller-confirmed writes and cancelled proposals will appear here." : "Select another state to review the action audit trail.");
+  const bookingTarget = $("bookings-list");
+  if (bookingTarget) bookingTarget.innerHTML = bookings.length ? opsTable(
+    ["Booking", "Lead", "Appointment", "Call", "Status", "Created"],
+    bookings.map(booking => `<tr><td class="mono">${opsEsc((booking.id || "").slice(0, 10))}</td><td><b>${opsEsc(booking.lead_name)}</b></td><td>${opsEsc(new Date(booking.start_at).toLocaleString())} – ${opsEsc(new Date(booking.end_at).toLocaleTimeString())}</td><td class="mono">${opsEsc((booking.call_id || "").slice(0, 10))}</td><td>${opsPill(booking.status, booking.status === "booked" ? "good" : "neutral")}</td><td>${opsDate(booking.created_at)}</td></tr>`).join("")
+  ) : opsEmpty("No bookings yet", "A booking appears only after the caller confirms an offered slot.");
 }
 
 function openActionInspector(action) {
