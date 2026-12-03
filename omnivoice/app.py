@@ -160,6 +160,20 @@ def create_app(settings=None, *, research_client=None):
             )
         return response
 
+    async def session_identity(cookie: str | None):
+        if not cookie:
+            return None
+        session_row = await services.store.one(
+            "SELECT s.user_id,s.expires,u.role FROM sessions s "
+            "JOIN users u ON u.id=s.user_id WHERE s.token_hash=?",
+            (token_hash(cookie),),
+        )
+        if not session_row or session_row["expires"] <= time.time():
+            return None
+        if session_row["role"] in {"owner", "admin"}:
+            return "admin"
+        return "member:" + session_row["user_id"]
+
     async def identity(
         request: Request,
         authorization: str = Header(default=""),
@@ -169,16 +183,10 @@ def create_app(settings=None, *, research_client=None):
         credential = ""
         if authorization.startswith("Bearer "):
             credential = authorization[7:]
-        elif omni_session:
-            session_row = await services.store.one(
-                "SELECT s.user_id,s.expires,u.role,u.email FROM sessions s "
-                "JOIN users u ON u.id=s.user_id WHERE s.token_hash=?",
-                (token_hash(omni_session),),
-            )
-            if session_row and session_row["expires"] > time.time():
-                if session_row["role"] in {"owner", "admin"}:
-                    return "admin"
-                return "member:" + session_row["user_id"]
+        else:
+            who = await session_identity(omni_session)
+            if who:
+                return who
         if not credential:
             if not services.capacity.allow_api("auth_failure", source, 20):
                 raise HTTPException(429, "Authentication rate limited", headers={"Retry-After": "60"})
@@ -188,6 +196,10 @@ def create_app(settings=None, *, research_client=None):
             return "admin"
         row = await services.store.one("SELECT id FROM tenants WHERE token_hash=?", (token_hash(credential),))
         if not row:
+            # A stale or placeholder bearer value must not hide a valid account session.
+            who = await session_identity(omni_session)
+            if who:
+                return who
             if not services.capacity.allow_api("auth_failure", source, 20):
                 raise HTTPException(429, "Authentication rate limited", headers={"Retry-After": "60"})
             raise HTTPException(401, "Invalid token")
@@ -229,6 +241,8 @@ def create_app(settings=None, *, research_client=None):
         )
         return raw, expires
 
+    dummy_password_hash = password_hash("omnivoice-timing-placeholder")
+
     def cookie_secure(request: Request) -> bool:
         # "auto": Secure when this request arrived over HTTPS (directly or via a proxy that
         # sets X-Forwarded-Proto), so plain-HTTP local use keeps working while HTTPS
@@ -260,14 +274,31 @@ def create_app(settings=None, *, research_client=None):
 
     @app.post("/api/auth/setup")
     async def auth_setup(body: SetupInput, request: Request, response: Response):
+        source = request.client.host if request.client else "unknown"
+        if not services.capacity.allow_api("auth_setup", source, 10):
+            raise HTTPException(429, "Too many setup attempts", headers={"Retry-After": "60"})
         if await services.store.one("SELECT id FROM users LIMIT 1"):
             raise HTTPException(409, "Initial setup is already complete")
+        # The first owner gets administrator access, so setup must be proven, not first-come:
+        # the configured admin token, or (with no admin token configured) a loopback client.
+        admin_token = settings.admin_token.get_secret_value()
+        header = request.headers.get("authorization", "")
+        if admin_token:
+            allowed = header.startswith("Bearer ") and secrets.compare_digest(header[7:], admin_token)
+        else:
+            allowed = source in {"127.0.0.1", "::1", "localhost"}
+        if not allowed:
+            raise HTTPException(403, "Initial setup requires the administrator token")
         email = body.email.strip().lower()
         user_id = uuid4().hex
-        await services.store.execute(
-            "INSERT INTO users VALUES (?,?,?,?,?,?)",
-            (user_id, body.name.strip(), email, password_hash(body.password), "owner", time.time()),
+        hashed = await asyncio.to_thread(password_hash, body.password)
+        # Atomic: the row is inserted only while the users table is still empty.
+        inserted = await services.store.execute(
+            "INSERT INTO users SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM users)",
+            (user_id, body.name.strip(), email, hashed, "owner", time.time()),
         )
+        if not inserted:
+            raise HTTPException(409, "Initial setup is already complete")
         raw, expires = await create_user_session(user_id, remember=True)
         response.set_cookie(
             "omni_session", raw, max_age=int(expires - time.time()),
@@ -278,10 +309,21 @@ def create_app(settings=None, *, research_client=None):
     @app.post("/api/auth/login")
     async def auth_login(body: LoginInput, request: Request, response: Response):
         email = body.email.strip().lower()
+        source = request.client.host if request.client else "unknown"
+        if not (
+            services.capacity.allow_api("auth_login", source, 10)
+            and services.capacity.allow_api("auth_login_email", email, 10)
+        ):
+            raise HTTPException(429, "Too many sign-in attempts", headers={"Retry-After": "60"})
         row = await services.store.one(
             "SELECT id,name,email,password_hash,role FROM users WHERE email=?", (email,),
         )
-        if not row or not password_matches(body.password, row["password_hash"]):
+        # Always run one PBKDF2 verification (off the event loop) so timing does not reveal
+        # whether the email exists.
+        matched = await asyncio.to_thread(
+            password_matches, body.password, row["password_hash"] if row else dummy_password_hash,
+        )
+        if not row or not matched:
             raise HTTPException(401, "Email or password is incorrect")
         raw, expires = await create_user_session(row["id"], body.remember)
         response.set_cookie(

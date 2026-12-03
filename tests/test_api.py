@@ -30,7 +30,7 @@ def test_account_setup_login_status_and_logout(client):
     status = client.get("/api/auth/status")
     assert status.status_code == 200
     assert status.json()["setup_required"] is True
-    setup = client.post("/api/auth/setup", json={
+    setup = client.post("/api/auth/setup", headers=ADMIN, json={
         "name": "Kevin Operator",
         "email": "kevin@example.com",
         "password": "secure-passphrase",
@@ -40,7 +40,7 @@ def test_account_setup_login_status_and_logout(client):
     assert "omni_session" in setup.cookies
     assert client.get("/api/auth/status").json()["authenticated"] is True
     assert client.get("/api/tenants").status_code == 200
-    assert client.post("/api/auth/setup", json={
+    assert client.post("/api/auth/setup", headers=ADMIN, json={
         "name": "Second Owner",
         "email": "second@example.com",
         "password": "another-passphrase",
@@ -73,7 +73,7 @@ def _setup_payload(email="owner@example.com"):
 
 
 def test_session_cookie_is_httponly_and_plain_http_is_not_secure(client):
-    setup = client.post("/api/auth/setup", json=_setup_payload())
+    setup = client.post("/api/auth/setup", headers=ADMIN, json=_setup_payload())
     header = _session_cookie_header(setup)
     assert "httponly" in header and "samesite=lax" in header
     assert "secure" not in header.replace("samesite", "")
@@ -81,7 +81,7 @@ def test_session_cookie_is_httponly_and_plain_http_is_not_secure(client):
 
 def test_session_cookie_secure_when_request_is_https_via_proxy(client):
     response = client.post(
-        "/api/auth/setup", json=_setup_payload(), headers={"X-Forwarded-Proto": "https"},
+        "/api/auth/setup", json=_setup_payload(), headers={**ADMIN, "X-Forwarded-Proto": "https"},
     )
     assert response.status_code == 200
     assert "; secure" in _session_cookie_header(response)
@@ -95,17 +95,49 @@ def test_cookie_secure_setting_overrides_auto_detection(tmp_path, mode, expected
         _env_file=None, database=tmp_path / "cookie.db", admin_token="t", cookie_secure=mode,
     )
     with TestClient(create_app(settings)) as forced:
-        headers = {"X-Forwarded-Proto": "https"} if mode == "false" else {}
+        headers = {"Authorization": "Bearer t"} | ({"X-Forwarded-Proto": "https"} if mode == "false" else {})
         response = forced.post("/api/auth/setup", json=_setup_payload(), headers=headers)
         assert response.status_code == 200
         assert ("; secure" in _session_cookie_header(response)) is expected
 
 
 def test_logout_expires_cookie_with_matching_attributes(client):
-    client.post("/api/auth/setup", json=_setup_payload())
+    client.post("/api/auth/setup", headers=ADMIN, json=_setup_payload())
     response = client.post("/api/auth/logout", headers={"X-Forwarded-Proto": "https"})
     header = _session_cookie_header(response)
     assert "max-age=0" in header and "httponly" in header and "; secure" in header
+
+
+def test_setup_requires_administrator_token(client):
+    anonymous = client.post("/api/auth/setup", json=_setup_payload())
+    assert anonymous.status_code == 403
+    wrong = client.post(
+        "/api/auth/setup", json=_setup_payload(), headers={"Authorization": "Bearer wrong"},
+    )
+    assert wrong.status_code == 403
+    assert client.get("/api/auth/status").json()["setup_required"] is True
+    assert client.post("/api/auth/setup", json=_setup_payload(), headers=ADMIN).status_code == 200
+
+
+def test_valid_session_cookie_wins_over_placeholder_bearer(client):
+    client.post("/api/auth/setup", json=_setup_payload(), headers=ADMIN)
+    placeholder = {"Authorization": "Bearer __omnivoice_cookie__"}
+    assert client.get("/api/tenants", headers=placeholder).status_code == 200
+    client.post("/api/auth/logout")
+    assert client.get("/api/tenants", headers=placeholder).status_code == 401
+
+
+def test_login_is_rate_limited(client):
+    client.post("/api/auth/setup", json=_setup_payload(), headers=ADMIN)
+    client.post("/api/auth/logout")
+    codes = [
+        client.post(
+            "/api/auth/login", json={"email": "owner@example.com", "password": "wrong-password"},
+        ).status_code
+        for _ in range(12)
+    ]
+    assert codes[:10] == [401] * 10
+    assert 429 in codes[10:]
 
 
 def create(client, name):

@@ -443,7 +443,8 @@ function connectLiveStream() {
   setLiveConnectionStatus("Connecting");
   (async () => {
     try {
-      const response = await fetch(route("events"), { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal, cache: "no-store" });
+      const liveHeaders = token === "__omnivoice_cookie__" ? {} : { Authorization: `Bearer ${token}` };
+      const response = await fetch(route("events"), { headers: liveHeaders, signal: controller.signal, cache: "no-store" });
       if (response.status === 401 || response.status === 404) throw new Error("Authentication required");
       if (!response.ok || !response.body) throw new Error(`Event stream unavailable (${response.status})`);
       setLiveConnectionStatus("Connected · single worker");

@@ -164,9 +164,14 @@ async function setupAccountAuth() {
     if (authSetupRequired) payload.name = String(data.get("name") || "").trim();
     payload.remember = data.has("remember");
     try {
+      const requestHeaders = { "Content-Type": "application/json" };
+      if (authSetupRequired) {
+        const adminToken = String(data.get("admin_token") || "").trim();
+        if (adminToken) requestHeaders["Authorization"] = `Bearer ${adminToken}`;
+      }
       const response = await fetch(authSetupRequired ? "/api/auth/setup" : "/api/auth/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: requestHeaders,
         body: JSON.stringify(payload),
       });
       const result = await response.json().catch(() => ({ detail: "Sign-in request failed." }));
@@ -194,6 +199,10 @@ function configureAuthForm() {
   const nameInput = $("auth-name");
   const passwordInput = $("auth-password");
   if (nameLabel) nameLabel.hidden = !authSetupRequired;
+  const adminLabel = $("auth-admin-label");
+  if (adminLabel) adminLabel.hidden = !authSetupRequired;
+  const adminInput = $("auth-admin-token");
+  if (adminInput) adminInput.required = authSetupRequired;
   if (rememberLabel) rememberLabel.hidden = authSetupRequired;
   if (nameInput) nameInput.required = authSetupRequired;
   if (passwordInput) {

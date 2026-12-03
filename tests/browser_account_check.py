@@ -55,6 +55,7 @@ def main():
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{port}")
             page.get_by_role("heading", name="Create your operator account").wait_for()
+            page.fill("#auth-admin-token", "isolated-account-test-token")
             page.fill("#auth-name", "QA Owner")
             page.fill("#auth-email", "qa@example.com")
             page.fill("#auth-password", password)
