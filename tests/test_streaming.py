@@ -1108,6 +1108,7 @@ async def test_stale_cancelled_generation_cannot_corrupt_newer_session_state():
             pass
 
     task1_done = asyncio.Event()
+    release_second = asyncio.Event()
 
     async def mock_llm(messages, tools):
         user_msg = messages[-1]["content"]
@@ -1116,6 +1117,10 @@ async def test_stale_cancelled_generation_cannot_corrupt_newer_session_state():
                 await asyncio.sleep(1.0)
             finally:
                 task1_done.set()
+        else:
+            # Hold generation 2 open so the assertions below do not race its completion
+            # (on a fast runner it finished within the sleep and cleared active_generation_id).
+            await release_second.wait()
         yield {"content": f"Answer to {user_msg}"}
 
     async def mock_confirm(*args, **kwargs):
@@ -1168,6 +1173,7 @@ async def test_stale_cancelled_generation_cannot_corrupt_newer_session_state():
     await task1_done.wait()
     # Task 1 finally block ran, but must not overwrite Task 2's active generation
     assert session.active_generation_id == 2
+    release_second.set()
     await task2
 
     # Exactly one turn persisted (Task 2)
