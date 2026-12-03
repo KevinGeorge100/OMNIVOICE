@@ -55,8 +55,8 @@ Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` 
 
 | ID | Title | Type | Priority | Status | Depends on |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **OV-035** | Land and secure account auth + bookings list; `Secure` cookie flag configurable (`OMNI_COOKIE_SECURE`) | Feature | P0 | **Done** (merged to `main` 2026-12-03 from `task/OV-035-account-auth-bookings`; release gate 6/6, 348 tests; independent review done, valid findings fixed, rest deferred to OV-038; not pushed, CI not yet run) | owner approval of branch |
-| **OV-036** | Commit the Phase 2 product contract; record carrier, language-matrix and role decisions | Task | P0 | Planned | owner decisions |
+| **OV-035** | Land and secure account auth + bookings list; `Secure` cookie flag configurable (`OMNI_COOKIE_SECURE`) | Feature | P0 | **Done** (merged to `main` 2026-12-03 from `task/OV-035-account-auth-bookings`; release gate 6/6, 348 tests; independent review done, valid findings fixed, rest deferred to OV-038; pushed, CI green) | owner approval of branch |
+| **OV-036** | Commit the Phase 2 product contract; record carrier, language-matrix and role decisions | Task | P0 | In progress (decisions recorded 2026-12-03: Vobiz, four-tier roles) | owner decisions |
 | **OV-037** | Failure-scenario regression suite: no/stale slot, ambiguous confirmation, duplicate confirmation, provider timeout, interruption, disconnect; each with persisted audit result | Test | P0 | Planned | — |
 | **OV-038** | RBAC: owner/admin/operator/read-only, member provisioning (enforce `tenant_members.role`; list a member's tenants in `/api/tenants` and `/api/status`), Origin/CSRF check on cookie-authenticated writes, periodic expired-session purge, audit trail (narrows OV-019) | Feature | P1 | Planned | OV-035 |
 | **OV-039** | Railway productionisation: config, volume, secrets, SQLite backup, rollback, WSS/SSE/`/healthz` verification (builds on OV-027/032/016; static `PORT` audit already PASS) | Deploy | P1 | Blocked (Railway account/plan) | OV-035 |
