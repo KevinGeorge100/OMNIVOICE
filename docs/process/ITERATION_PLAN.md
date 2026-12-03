@@ -7,7 +7,7 @@ Process: `ENGINEERING_PROCESS.md`. One section per iteration, newest first. Stat
 
 | Item | Title | Acceptance criteria (summary) | Status |
 |---|---|---|---|
-| OV-035 | Land and secure account auth + bookings | Release gate green; cookie `secure` flag driven by config; backlog/status docs updated; owner-approved commit on a task branch | Planned |
+| OV-035 | Land and secure account auth + bookings | Release gate green; cookie `secure` flag driven by config; backlog/status docs updated; owner-approved commit on a task branch | **Done** (merged to local `main`; gate 6/6, 348 tests; review findings fixed or deferred to OV-038) |
 | OV-041 | CI workflow | `ci.yml` passes on a pushed branch (ruff, pytest, landing build) | Planned (needs push approval) |
 | OV-036 | Phase 2 product contract in repo | Contract and unresolved decisions committed under `docs/`; owner decisions recorded | Planned |
 

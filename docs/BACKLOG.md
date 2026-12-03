@@ -55,7 +55,7 @@ Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` 
 
 | ID | Title | Type | Priority | Status | Depends on |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **OV-035** | Land and secure account auth + bookings list; `Secure` cookie flag configurable (`OMNI_COOKIE_SECURE`) | Feature | P0 | **In Progress** (implemented on `task/OV-035-account-auth-bookings`; release gate 6/6; independent review done, valid findings fixed, remainder deferred to OV-038; awaiting owner merge approval) | owner approval of branch |
+| **OV-035** | Land and secure account auth + bookings list; `Secure` cookie flag configurable (`OMNI_COOKIE_SECURE`) | Feature | P0 | **Done** (merged to `main` 2026-12-03 from `task/OV-035-account-auth-bookings`; release gate 6/6, 348 tests; independent review done, valid findings fixed, rest deferred to OV-038; not pushed, CI not yet run) | owner approval of branch |
 | **OV-036** | Commit the Phase 2 product contract; record carrier, language-matrix and role decisions | Task | P0 | Planned | owner decisions |
 | **OV-037** | Failure-scenario regression suite: no/stale slot, ambiguous confirmation, duplicate confirmation, provider timeout, interruption, disconnect; each with persisted audit result | Test | P0 | Planned | — |
 | **OV-038** | RBAC: owner/admin/operator/read-only, member provisioning (enforce `tenant_members.role`; list a member's tenants in `/api/tenants` and `/api/status`), Origin/CSRF check on cookie-authenticated writes, periodic expired-session purge, audit trail (narrows OV-019) | Feature | P1 | Planned | OV-035 |
