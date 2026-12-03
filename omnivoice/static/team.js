@@ -16,7 +16,7 @@ function renderTeam() {
   const list = $("team-list");
   if (!list) return;
   if (role !== "owner") {
-    list.innerHTML = empty("Owner access required", "Only the account owner can manage team members.");
+    list.innerHTML = empty("Owner access required", "Only the account owner can manage team members. Sign in with the owner account (not an API token) to use this page.");
     return;
   }
   const names = Object.fromEntries(tenants.map(t => [t.id, t.name]));
@@ -55,7 +55,7 @@ function memberPayload(form, extra = {}) {
 
 function addMember() {
   if (role !== "owner") return;
-  modal("Add a team member", `${field("Full name", "name", "text", "e.g. Priya Sharma")}${field("Email", "email", "email", "name@company.com")}<label class="field">Temporary password<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="At least 12 characters" required></label>${roleSelect("read-only")}${tenantChecklist()}<p class="help">Admins see every enterprise. Operators and read-only members need at least one enterprise.</p>`, async form => {
+  modal("Add a team member", `${field("Full name", "name", "text", "e.g. Priya Sharma")}${field("Email", "email", "email", "name@company.com")}<label class="field">Password<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="At least 12 characters" required></label>${roleSelect("read-only")}${tenantChecklist()}<p class="help">Admins see every enterprise. Operators and read-only members need at least one enterprise.</p>`, async form => {
     await api("/api/users", {
       method: "POST",
       body: JSON.stringify(memberPayload(form, {

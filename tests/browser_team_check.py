@@ -121,7 +121,28 @@ def main():
             page.click('.nav[data-page="knowledge"]')
             assert not page.locator("#add-faq").is_visible()
             assert page.locator("[data-connection]").count() == 0
+            assert page.locator("[data-delete]").count() == 0
+            page.click('.nav[data-page="overview"]')
+            assert not page.locator("#setup-button").is_visible()
             checks.append("read-only member sees a restricted console")
+            sign_out(page)
+
+            sign_in(page, *OWNER)
+            page.click('.nav[data-page="team"]')
+            page.click("[data-member-edit]")
+            page.select_option("#modal select[name=role]", "operator")
+            page.click("#submit-modal")
+            page.get_by_role("cell", name="operator", exact=True).wait_for()
+            sign_out(page)
+            sign_in(page, *MEMBER)
+            assert not page.locator('.nav[data-page="team"]').is_visible()
+            assert not page.locator("#setup-button").is_visible()
+            page.click('.nav[data-page="lines"]')
+            assert not page.locator("#primary-action").is_visible()
+            assert page.locator("[data-connection]").count() == 0
+            page.click('.nav[data-page="knowledge"]')
+            assert not page.locator("#add-faq").is_visible()
+            checks.append("operator member does not see admin controls")
             sign_out(page)
 
             sign_in(page, *OWNER)

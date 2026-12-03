@@ -152,7 +152,7 @@ function renderKnowledgeOperations() {
   });
   target.innerHTML = matching.length ? opsTable(
     ["Source", "Type", "Use", "Added", ""],
-    matching.map(item => `<tr><td><b>${opsEsc(item.title)}</b></td><td>${opsEsc(item.kind === "faq" ? "FAQ" : "Document")}</td><td>${opsPill(item.approved ? "Approved direct answer" : "Retrieval source", item.approved ? "good" : "neutral")}</td><td>${opsDate(item.created)}</td><td><button class="secondary-btn btn-sm btn-danger" data-delete="${opsEsc(item.id)}" type="button">Remove</button></td></tr>`)
+    matching.map(item => `<tr><td><b>${opsEsc(item.title)}</b></td><td>${opsEsc(item.kind === "faq" ? "FAQ" : "Document")}</td><td>${opsPill(item.approved ? "Approved direct answer" : "Retrieval source", item.approved ? "good" : "neutral")}</td><td>${opsDate(item.created)}</td><td>${can("admin") ? `<button class="secondary-btn btn-sm btn-danger" data-delete="${opsEsc(item.id)}" type="button">Remove</button>` : ""}</td></tr>`)
   ) : opsEmpty(search || knowledgeKind !== "all" ? "No matching knowledge" : "No knowledge yet", search ? "Try another title." : "Add an FAQ or upload a document. Retrieval quality depends on configured backends.");
   const degraded = state.retrieval_mode?.includes("degraded");
   target.insertAdjacentHTML("afterbegin", `<p class="ops-context">${degraded ? "Semantic retrieval degraded; lexical document retrieval and exact FAQs remain available." : opsEsc(state.retrieval_mode || "Retrieval status unavailable until connected.")}</p>`);
@@ -163,7 +163,7 @@ function renderLinesOperations() {
   if (!target) return;
   target.innerHTML = lines.length ? opsTable(
     ["Registered number", "Carrier", "State", "Language", "Setup"],
-    lines.map(line => `<tr><td><b class="mono">${opsEsc(line.number)}</b></td><td>${opsEsc(carrierLabel(line.provider))}</td><td>${opsPill("Registered")}</td><td>${opsEsc(operationTenant?.config?.language || "—")}</td><td><button class="secondary-btn btn-sm" data-connection="${opsEsc(line.id)}" type="button" aria-label="Connection details for ${opsEsc(line.number)}">Connection details ↗</button></td></tr>`)
+    lines.map(line => `<tr><td><b class="mono">${opsEsc(line.number)}</b></td><td>${opsEsc(carrierLabel(line.provider))}</td><td>${opsPill("Registered")}</td><td>${opsEsc(operationTenant?.config?.language || "—")}</td><td>${can("admin") ? `<button class="secondary-btn btn-sm" data-connection="${opsEsc(line.id)}" type="button" aria-label="Connection details for ${opsEsc(line.number)}">Connection details ↗</button>` : ""}</td></tr>`)
   ) : opsEmpty("No numbers registered", "Register an existing Exotel, Vobiz, or Twilio number, then configure the carrier using its protected connection details.");
   target.insertAdjacentHTML("afterbegin", `<p class="ops-context">Registration is local configuration. Carrier connection is verified only by a successful live call.</p>`);
 }

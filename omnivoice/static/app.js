@@ -110,6 +110,7 @@ async function api(path, options = {}) {
   const res = await fetch(path, { ...options, headers });
   if (res.status === 401) {
     token = "";
+    role = "";
     sessionStorage.removeItem("omni-token");
     render();
     throw new Error("Authentication required. Please connect your console with a valid token.");
@@ -531,7 +532,9 @@ async function refresh() {
       knowledge = []; lines = []; calls = []; actions = []; bookings = []; tools = [];
     }
     if (typeof loadOperations === "function") await loadOperations();
-    if (typeof loadTeam === "function") await loadTeam();
+    if (typeof loadTeam === "function") {
+      try { await loadTeam(); } catch (error) { members = []; notify(`Team list unavailable: ${error.message}`); }
+    }
     render();
     if (typeof connectLiveStream === "function") connectLiveStream();
   } catch (error) {
