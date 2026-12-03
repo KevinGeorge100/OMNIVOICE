@@ -296,3 +296,65 @@ def test_expired_sessions_are_purged_in_the_background(tmp_path):
                 remaining = connection.execute("SELECT COUNT(*) FROM sessions WHERE id='old'").fetchone()[0]
         assert remaining == 0
         assert app_client.get("/api/auth/status").json()["authenticated"] is True  # live session kept
+
+
+# --- review follow-ups ------------------------------------------------------------------------
+
+def test_origin_check_accepts_public_url_case_and_default_ports(client, org):
+    base = "/api/tenants/" + org["a"]["id"]
+    for index, origin in enumerate(("https://voice.example.com", "HTTP://TESTSERVER", "http://testserver:80")):
+        response = client.post(base + "/leads", json={**LEAD, "identifier": f"+91000000010{index}"},
+                               headers={"Origin": origin})
+        assert response.status_code == 201, origin
+    assert client.post(base + "/leads", json=LEAD,
+                       headers={"Origin": "https://voice.example.com.evil.example"}).status_code == 403
+
+
+def test_admin_patch_with_tenant_ids_is_rejected_like_create(client, org):
+    uid = org["users"]["admin"]["id"]
+    assert client.patch("/api/users/" + uid, json={"tenant_ids": [org["a"]["id"]]}).status_code == 422
+    assert client.patch("/api/users/" + uid, json={"tenant_ids": []}).status_code == 200
+
+
+def test_empty_bearer_header_falls_back_to_the_session_cookie(client, org):
+    assert client.get("/api/tenants", headers={"Authorization": "Bearer "}).status_code == 200
+
+
+def test_event_stream_ends_when_the_session_is_revoked(tmp_path):
+    import sqlite3
+    import threading
+    import time
+
+    database = tmp_path / "events.db"
+    settings = Settings(
+        _env_file=None, database=database, silero_model=tmp_path / "missing.onnx",
+        admin_token="test-administrator-token", event_recheck_seconds=0.2,
+    )
+    with TestClient(create_app(settings)) as app_client:
+        assert app_client.post("/api/auth/setup", headers=ADMIN, json={
+            "name": "Owner", "email": "owner@example.com", "password": PASSWORD}).status_code == 200
+        tenant = make_tenant(app_client, "Clinic")
+        assert app_client.post("/api/users", json={
+            "name": "Viewer", "email": "viewer@example.com", "password": PASSWORD,
+            "role": "read-only", "tenant_ids": [tenant["id"]]}).status_code == 201
+        sign_in(app_client, "viewer@example.com")
+
+        def revoke():
+            time.sleep(0.8)
+            with sqlite3.connect(database, timeout=10) as connection:
+                connection.execute(
+                    "DELETE FROM sessions WHERE user_id=(SELECT id FROM users WHERE email='viewer@example.com')")
+
+        result = {}
+
+        def read_stream():
+            # TestClient runs a streaming response to completion, so this call returns only
+            # once the server has closed the stream.
+            result["status"] = app_client.get(f"/api/tenants/{tenant['id']}/events").status_code
+
+        threading.Thread(target=revoke, daemon=True).start()
+        reader = threading.Thread(target=read_stream, daemon=True)
+        reader.start()
+        reader.join(timeout=15)
+        assert not reader.is_alive(), "event stream stayed open after the session was revoked"
+        assert result["status"] == 200

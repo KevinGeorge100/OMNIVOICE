@@ -9,7 +9,7 @@ import re
 import secrets
 import sqlite3
 import time
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlparse
@@ -139,8 +139,12 @@ def create_app(settings=None, *, research_client=None):
         async def purge_expired_sessions():
             while True:
                 await asyncio.sleep(settings.session_purge_interval_seconds)
-                with suppress(Exception):
+                try:
                     await services.store.execute("DELETE FROM sessions WHERE expires<=?", (time.time(),))
+                except Exception as error:
+                    logging.getLogger("omnivoice.auth").warning(
+                        "session_purge_failed failure_type=%s", type(error).__name__
+                    )
 
         purge_task = asyncio.create_task(purge_expired_sessions())
         try:
@@ -205,9 +209,15 @@ def create_app(settings=None, *, research_client=None):
         origin = request.headers.get("origin")
         if origin is None:
             return
+
+        def normal(netloc: str) -> str:
+            netloc = netloc.strip().lower()
+            return netloc.removesuffix(":443").removesuffix(":80")
+
         hosts = {request.headers.get("host", ""),
-                 request.headers.get("x-forwarded-host", "").split(",")[0].strip()} - {""}
-        if urlparse(origin).netloc not in hosts:
+                 request.headers.get("x-forwarded-host", "").split(",")[0],
+                 urlparse(settings.public_base_url).netloc} - {""}
+        if normal(urlparse(origin).netloc) not in {normal(host) for host in hosts if normal(host)}:
             raise HTTPException(403, "Cross-site request blocked")
 
     async def identity(
@@ -217,7 +227,7 @@ def create_app(settings=None, *, research_client=None):
     ):
         source = request.client.host if request.client else "unknown"
         credential = ""
-        if authorization.startswith("Bearer "):
+        if authorization.startswith("Bearer ") and authorization[7:].strip():
             credential = authorization[7:]
         else:
             who = await session_identity(omni_session)
@@ -495,6 +505,8 @@ def create_app(settings=None, *, research_client=None):
             if role in ("operator", "read-only") and not tenant_ids:
                 raise HTTPException(422, "Operators and read-only members need at least one tenant")
             if role == "admin":
+                if body.tenant_ids:
+                    raise HTTPException(422, "Administrators have access to every tenant; omit tenant_ids")
                 tenant_ids = []
             await services.store.execute("UPDATE users SET role=? WHERE id=?", (role, user_id))
             await set_memberships(user_id, role, tenant_ids)
@@ -829,8 +841,20 @@ def create_app(settings=None, *, research_client=None):
         }
 
     @app.get("/api/tenants/{tenant_id}/events")
-    async def events(tenant=Depends(tenant_access)):
+    async def events(
+        request: Request, tenant=Depends(tenant_access), who=Depends(identity),
+    ):
         tenant_id = tenant["id"]
+        cookie = request.cookies.get("omni_session")
+        via_cookie = bool(cookie) and await session_identity(cookie) == who
+
+        async def still_allowed():
+            # A stream opened with an account session ends when that session, role or tenant
+            # access is revoked; bearer-token streams are not affected.
+            if not via_cookie:
+                return True
+            current = await session_identity(cookie)
+            return current is not None and await tenant_role(tenant_id, current) is not None
 
         async def stream():
             queue = services.events.subscribe(tenant_id)
@@ -838,10 +862,14 @@ def create_app(settings=None, *, research_client=None):
                 yield ": connected\n\n"
                 while True:
                     try:
-                        event = await asyncio.wait_for(queue.get(), timeout=20)
+                        event = await asyncio.wait_for(queue.get(), timeout=settings.event_recheck_seconds)
                     except TimeoutError:
+                        if not await still_allowed():
+                            return
                         yield ": keepalive\n\n"
                         continue
+                    if not await still_allowed():
+                        return
                     yield "event: " + event["type"] + "\ndata: " + json.dumps(event["call"]) + "\n\n"
             finally:
                 services.events.unsubscribe(tenant_id, queue)

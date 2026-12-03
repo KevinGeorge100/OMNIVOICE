@@ -9,7 +9,7 @@ Process: `ENGINEERING_PROCESS.md`. One section per iteration, newest first. Stat
 |---|---|---|---|
 | OV-036 | Phase 2 product contract in repo | `docs/PHASE2_PRODUCT_CONTRACT.md` committed with the owner decisions (Vobiz, four-tier roles) and the remaining open decisions | In progress |
 | OV-037 | Failure-scenario regression suite | Each of the six scenarios has a test asserting state transition, caller outcome and persisted audit result; gate green | Done (11 tests; scripted evidence; no production change) |
-| OV-038 | RBAC | Roles enforced per the matrix; member provisioning; Origin/CSRF check on cookie writes; expired-session purge; independent review; gate green | Planned |
+| OV-038 | RBAC | Roles enforced per the matrix; member provisioning; Origin/CSRF check on cookie writes; expired-session purge; independent review; gate green | Done (4 roles, member API, CSRF, purge; review fixed; follow-ups OV-046..048) |
 
 Dependencies: OV-036 decisions (done); no carrier or provider spend is needed (tests are deterministic/scripted evidence only).
 Risks: OV-038 touches auth paths used by the console and browser checks, so the browser gate must stay green; keep changes small and reviewable.
