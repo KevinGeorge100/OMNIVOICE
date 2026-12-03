@@ -49,6 +49,22 @@
 
 ---
 
+## Phase 2 (product) — proposed items (added 2026-12-03, process adoption)
+
+Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` (inbound receptionist for Indian service businesses; single-worker Railway MVP). All items are **Planned** and need owner confirmation of scope before work starts. "Phase 2 (product)" is distinct from the older "PHASE 2 — Reliability" in `docs/ROADMAP.md`.
+
+| ID | Title | Type | Priority | Status | Depends on |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **OV-035** | Land and secure account auth + bookings list; `Secure` cookie flag configurable (`OMNI_COOKIE_SECURE`) | Feature | P0 | **In Progress** (implemented on `task/OV-035-account-auth-bookings`; awaiting release gate + owner commit approval) | owner approval of branch |
+| **OV-036** | Commit the Phase 2 product contract; record carrier, language-matrix and role decisions | Task | P0 | Planned | owner decisions |
+| **OV-037** | Failure-scenario regression suite: no/stale slot, ambiguous confirmation, duplicate confirmation, provider timeout, interruption, disconnect; each with persisted audit result | Test | P0 | Planned | — |
+| **OV-038** | RBAC: owner/admin/operator/read-only, member provisioning, login throttling, audit trail (narrows OV-019) | Feature | P1 | Planned | OV-035 |
+| **OV-039** | Railway productionisation: config, volume, secrets, SQLite backup, rollback, WSS/SSE/`/healthz` verification (builds on OV-027/032/016; static `PORT` audit already PASS) | Deploy | P1 | Blocked (Railway account/plan) | OV-035 |
+| **OV-040** | Real-phone acceptance journey with captured evidence (FAQ → qualify → slot → confirm → one booking → console) | Validation | P1 | Planned | carrier path, provider quota, owner present |
+| **OV-041** | CI workflow (`.github/workflows/ci.yml` drafted, unverified until first GitHub run) | TechDebt | P0 | Planned | permission to push |
+| **OV-042** | Branch and worktree consolidation: decide merge/abandon for OV-032, KooKoo, conversation-naturalness, brand-logo branches and two `.codex` worktrees | TechDebt | P2 | Planned | owner decisions |
+| **OV-043** | Reconcile docs: PROJECT_STATUS, DEPLOYMENT (Vobiz), PRD scope vs Phase 2 | Docs | P1 | Planned | OV-036 |
+
 ## Detailed Backlog Items
 
 ### [OV-011A] Agent Tool + MCP Foundation

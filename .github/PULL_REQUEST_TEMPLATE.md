@@ -2,6 +2,11 @@
 
 Describe the concrete behavior or documentation outcome and link the relevant `OV-` backlog item.
 
+## Size and verification
+- Backlog item (`OV-XXX`) and one-sentence reason this is a single logical change:
+- How a reviewer can verify it (commands or steps):
+- Rollout: flag name or "none"; kill-switch if live behaviour changes:
+
 ## Evidence
 
 - Checks run (pytest, Ruff, browser E2E, release gate, link/diagram review as applicable):
