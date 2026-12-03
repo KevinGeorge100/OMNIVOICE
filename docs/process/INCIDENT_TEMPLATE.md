@@ -1,6 +1,6 @@
 # Incident: <short title>
 
-Date/time (with timezone): 
+Date/time (with timezone):
 Severity: SEV1 (data exposure / wrong action committed) · SEV2 (failed live call or outage) · SEV3 (degraded)
 Evidence class of the observation: real PSTN / live gateway / loopback / synthetic
 Owner:
