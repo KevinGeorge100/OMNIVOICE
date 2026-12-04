@@ -65,8 +65,8 @@ Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` 
 | **OV-044** | CI hygiene: bump `actions/checkout`/`setup-python`/`setup-node` for Node 20 deprecation; make `verify-dod.ps1` whitespace gate also run `git diff --check main..HEAD` | TechDebt | P2 | **Done** (green on `main` 2026-12-03, run 47058824140: Actions bumped, gate 6 checks `main..HEAD`) | - |
 | **OV-042** | Branch and worktree consolidation: decide merge/abandon for OV-032, KooKoo, conversation-naturalness, brand-logo branches and two `.codex` worktrees | TechDebt | P2 | Planned | owner decisions |
 | **OV-043** | Reconcile docs: PROJECT_STATUS, DEPLOYMENT (Vobiz), PRD scope vs Phase 2 | Docs | P1 | Planned | OV-036 |
-| **OV-046** | Admin audit trail: persist who created/changed/deleted users, role changes and password resets (narrows OV-019) | Feature | P1 | Planned | OV-038 |
-| **OV-047** | Console: Team panel (owner member management), role-aware UI hiding write controls for read-only/operator, browser check for member sign-in | Feature | P1 | **Done** (branch `task/OV-047-console-team-panel`: `static/team.js`, role-aware controls, `tests/browser_team_check.py` in gate 4) | OV-038 |
+| **OV-046** | Admin audit trail: persist who created/changed/deleted users, role changes and password resets (narrows OV-019) | Feature | P1 | **Done** (branch `task/OV-046-admin-audit-trail`: `audit_log` table, owner-only `GET /api/audit`, Recent activity on the Team page, `tests/test_audit.py`) | OV-038 |
+| **OV-047** | Console: Team panel (owner member management), role-aware UI hiding write controls for read-only/operator, browser check for member sign-in | Feature | P1 | **Done** (merged to `main`, CI 47381782893: `static/team.js`, role-aware controls, `tests/browser_team_check.py` in gate 4) | OV-038 |
 | **OV-048** | Auth hardening follow-ups: make user update/delete transactional; redact connector URL/`auth_env` from `GET /tools` below admin role | TechDebt | P2 | Planned | OV-038 |
 
 ## Detailed Backlog Items
