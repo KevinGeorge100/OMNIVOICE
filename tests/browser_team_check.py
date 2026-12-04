@@ -106,7 +106,8 @@ def main():
             page.select_option("#modal select[name=role]", "read-only")
             page.get_by_label("Clinic A").check()
             page.click("#submit-modal")
-            page.get_by_role("cell", name=MEMBER[0]).wait_for()
+            page.locator("#team-list").get_by_role("cell", name=MEMBER[0]).wait_for()
+            page.get_by_role("cell", name="Added member").wait_for()  # audit trail row
             assert "Clinic A" in page.inner_text("#team-list")
             assert "Clinic B" not in page.inner_text("#team-list")
             checks.append("owner adds read-only member")

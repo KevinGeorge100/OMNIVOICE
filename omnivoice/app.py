@@ -458,13 +458,41 @@ def create_app(settings=None, *, research_client=None):
                     "INSERT INTO tenant_members VALUES (?,?,?)", (tenant_id, user_id, role),
                 )
 
+    async def audit(actor: str, action: str, target_id: str, target_email: str, detail: dict):
+        """Append an admin-action record. Never put passwords or hashes in `detail`.
+
+        A failed audit write is logged loudly but does not undo or misreport the completed action.
+        """
+        try:
+            await services.store.execute(
+                "INSERT INTO audit_log VALUES (?,?,?,?,?,?,?)",
+                (uuid4().hex, time.time(), actor, action, target_id, target_email,
+                 json.dumps(detail, ensure_ascii=False, sort_keys=True)),
+            )
+        except Exception as error:
+            logging.getLogger("omnivoice.auth").error(
+                "audit_write_failed action=%s failure_type=%s", action, type(error).__name__,
+            )
+
+    @app.get("/api/audit", dependencies=[Depends(owner)])
+    async def list_audit(limit: int = Query(default=100, ge=1, le=500)):
+        rows = await services.store.rows(
+            "SELECT id,at,actor,action,target_id,target_email,detail FROM audit_log "
+            "ORDER BY at DESC, rowid DESC LIMIT ?", (limit,),
+        )
+        names = {u["id"]: u["email"] for u in await services.store.rows("SELECT id,email FROM users")}
+        for row in rows:
+            row["detail"] = json.loads(row["detail"])
+            row["actor_label"] = "server admin token" if row["actor"] == "server-admin" else names.get(row["actor"], "deleted account")
+        return rows
+
     @app.get("/api/users", dependencies=[Depends(owner)])
     async def list_users():
         rows = await services.store.rows("SELECT id FROM users ORDER BY created")
         return [await user_view(row["id"]) for row in rows]
 
-    @app.post("/api/users", status_code=201, dependencies=[Depends(owner)])
-    async def create_user(body: UserInput):
+    @app.post("/api/users", status_code=201)
+    async def create_user(body: UserInput, actor: str = Depends(owner)):
         limit_api("user_admin", "owner", 30)
         email = body.email.strip().lower()
         tenant_ids = await valid_member_tenants(body.tenant_ids)
@@ -484,16 +512,18 @@ def create_app(settings=None, *, research_client=None):
         except sqlite3.IntegrityError:
             raise HTTPException(409, "A user with that email already exists") from None
         await set_memberships(user_id, body.role, tenant_ids)
+        await audit(actor, "user.created", user_id, email, {"role": body.role, "tenant_ids": tenant_ids})
         return await user_view(user_id)
 
-    @app.patch("/api/users/{user_id}", dependencies=[Depends(owner)])
-    async def update_user(user_id: str, body: UserUpdate):
+    @app.patch("/api/users/{user_id}")
+    async def update_user(user_id: str, body: UserUpdate, actor: str = Depends(owner)):
         limit_api("user_admin", "owner", 30)
-        current = await services.store.one("SELECT id,role FROM users WHERE id=?", (user_id,))
+        current = await services.store.one("SELECT id,email,role FROM users WHERE id=?", (user_id,))
         if not current:
             raise HTTPException(404, "User not found")
         if current["role"] == "owner":
             raise HTTPException(403, "The owner account cannot be changed here")
+        before = await user_view(user_id)
         role = body.role or current["role"]
         if body.tenant_ids is not None or body.role:
             existing = [m["tenant_id"] for m in await services.store.rows(
@@ -514,12 +544,19 @@ def create_app(settings=None, *, research_client=None):
             hashed = await asyncio.to_thread(password_hash, body.password)
             await services.store.execute("UPDATE users SET password_hash=? WHERE id=?", (hashed, user_id))
             await services.store.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
-        return await user_view(user_id)
+            await audit(actor, "user.password_reset", user_id, current["email"], {"sessions_revoked": True})
+        after = await user_view(user_id)
+        if (after["role"], after["tenant_ids"]) != (before["role"], before["tenant_ids"]):
+            await audit(actor, "user.access_changed", user_id, current["email"], {
+                "role": [before["role"], after["role"]],
+                "tenant_ids": [before["tenant_ids"], after["tenant_ids"]],
+            })
+        return after
 
-    @app.delete("/api/users/{user_id}", status_code=204, dependencies=[Depends(owner)])
-    async def delete_user(user_id: str):
+    @app.delete("/api/users/{user_id}", status_code=204)
+    async def delete_user(user_id: str, actor: str = Depends(owner)):
         limit_api("user_admin", "owner", 30)
-        current = await services.store.one("SELECT id,role FROM users WHERE id=?", (user_id,))
+        current = await services.store.one("SELECT id,email,role FROM users WHERE id=?", (user_id,))
         if not current:
             raise HTTPException(404, "User not found")
         if current["role"] == "owner":
@@ -527,6 +564,7 @@ def create_app(settings=None, *, research_client=None):
         await services.store.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
         await services.store.execute("DELETE FROM tenant_members WHERE user_id=?", (user_id,))
         await services.store.execute("DELETE FROM users WHERE id=?", (user_id,))
+        await audit(actor, "user.deleted", user_id, current["email"], {"role": current["role"]})
         return Response(status_code=204)
 
     @app.get("/healthz")

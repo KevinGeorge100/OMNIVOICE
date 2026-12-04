@@ -1,6 +1,14 @@
 // Team access panel (OV-047): the owner manages members through /api/users.
 // Depends on helpers from app.js (api, modal, field, esc, badge, table, empty, notify, refresh).
 let members = [];
+let auditEntries = [];
+
+const auditLabels = {
+  "user.created": "Added member",
+  "user.access_changed": "Changed role or access",
+  "user.password_reset": "Reset password",
+  "user.deleted": "Removed member"
+};
 
 const memberRoles = [
   ["admin", "Admin - configures every enterprise"],
@@ -10,11 +18,13 @@ const memberRoles = [
 
 async function loadTeam() {
   members = role === "owner" ? await api("/api/users") : [];
+  auditEntries = role === "owner" ? await api("/api/audit?limit=50") : [];
 }
 
 function renderTeam() {
   const list = $("team-list");
   if (!list) return;
+  renderAudit();
   if (role !== "owner") {
     list.innerHTML = empty("Owner access required", "Only the account owner can manage team members. Sign in with the owner account (not an API token) to use this page.");
     return;
@@ -32,6 +42,19 @@ function renderTeam() {
         <td>${member.role === "owner" ? "" : `<button class="secondary-btn btn-sm" type="button" data-member-edit="${esc(member.id)}">Edit</button> <button class="secondary-btn btn-sm btn-danger" type="button" data-member-remove="${esc(member.id)}">Remove</button>`}</td>
       </tr>`))
     : empty("No team members yet", "Add an admin, operator or read-only member to share access.");
+}
+
+function renderAudit() {
+  const list = $("audit-list");
+  if (!list) return;
+  list.innerHTML = auditEntries.length
+    ? table(["When", "By", "Action", "Member"], auditEntries.map(entry => `<tr>
+        <td>${esc(new Date(entry.at * 1000).toLocaleString())}</td>
+        <td>${esc(entry.actor_label)}</td>
+        <td>${esc(auditLabels[entry.action] || entry.action)}</td>
+        <td>${esc(entry.target_email)}</td>
+      </tr>`))
+    : empty("No activity yet", "Member changes will be listed here.");
 }
 
 function tenantChecklist(selected = []) {
