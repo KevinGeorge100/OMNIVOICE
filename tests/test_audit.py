@@ -130,3 +130,31 @@ def test_trail_survives_deleted_actor_and_limit_is_enforced(client, owner):
     assert len(trail(client, params={"limit": 2})) == 2
     assert client.get("/api/audit", params={"limit": 0}).status_code == 422
     assert client.get("/api/audit", params={"limit": 501}).status_code == 422
+
+
+def test_audit_write_failure_does_not_fail_the_action_and_is_logged(client, owner, monkeypatch, caplog):
+    from omnivoice.store import Store
+
+    original = Store.execute
+
+    async def failing(self, sql, args=()):
+        if sql.startswith("INSERT INTO audit_log"):
+            raise RuntimeError("disk full")
+        return await original(self, sql, args)
+
+    monkeypatch.setattr(Store, "execute", failing)
+    with caplog.at_level("ERROR", logger="omnivoice.auth"):
+        member = add_member(client, "admin3@example.com", "admin")
+    assert member["email"] == "admin3@example.com"
+    assert "audit_write_failed action=user.created failure_type=RuntimeError" in caplog.text
+
+
+def test_unreadable_detail_row_does_not_break_the_trail(client, owner):
+    import sqlite3
+
+    add_member(client, "admin4@example.com", "admin")
+    connection = sqlite3.connect(client.app.state.services.store.path)
+    connection.execute("UPDATE audit_log SET detail='{not json'")
+    connection.commit()
+    connection.close()
+    assert trail(client)[0]["detail"] == {"unreadable": True}

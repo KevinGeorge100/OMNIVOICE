@@ -18,7 +18,12 @@ const memberRoles = [
 
 async function loadTeam() {
   members = role === "owner" ? await api("/api/users") : [];
-  auditEntries = role === "owner" ? await api("/api/audit?limit=50") : [];
+  try {
+    auditEntries = role === "owner" ? await api("/api/audit?limit=50") : [];
+  } catch (error) {
+    auditEntries = [];  // the member list must still load if the trail cannot
+    notify(`Activity unavailable: ${error.message}`);
+  }
 }
 
 function renderTeam() {

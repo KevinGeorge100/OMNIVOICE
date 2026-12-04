@@ -482,7 +482,10 @@ def create_app(settings=None, *, research_client=None):
         )
         names = {u["id"]: u["email"] for u in await services.store.rows("SELECT id,email FROM users")}
         for row in rows:
-            row["detail"] = json.loads(row["detail"])
+            try:
+                row["detail"] = json.loads(row["detail"])
+            except ValueError:
+                row["detail"] = {"unreadable": True}
             row["actor_label"] = "server admin token" if row["actor"] == "server-admin" else names.get(row["actor"], "deleted account")
         return rows
 
