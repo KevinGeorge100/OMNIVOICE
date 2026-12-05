@@ -9,7 +9,13 @@ const auditLabels = {
   "user.password_reset": "Reset password",
   "user.deleted": "Removed member",
   "user.password_changed": "Changed own password",
-  "tenant.created": "Created enterprise"
+  "tenant.created": "Created enterprise",
+  "line.added": "Registered phone line",
+  "tool.registered": "Registered tool",
+  "knowledge.faq_added": "Added FAQ",
+  "knowledge.document_added": "Added document",
+  "knowledge.deleted": "Removed knowledge item",
+  "call.dial_requested": "Requested outbound call"
 };
 
 const memberRoles = [
@@ -54,12 +60,14 @@ function renderTeam() {
 function renderAudit() {
   const list = $("audit-list");
   if (!list) return;
+  const names = Object.fromEntries(tenants.map(t => [t.id, t.name]));
   list.innerHTML = auditEntries.length
-    ? table(["When", "By", "Action", "Subject"], auditEntries.map(entry => `<tr>
+    ? table(["When", "By", "Action", "Subject", "Enterprise"], auditEntries.map(entry => `<tr>
         <td>${esc(new Date(entry.at * 1000).toLocaleString())}</td>
         <td>${esc(entry.actor_label)}</td>
         <td>${esc(auditLabels[entry.action] || entry.action)}</td>
-        <td>${esc(entry.target_email || entry.detail.name || entry.target_id)}</td>
+        <td>${esc(entry.target_email || entry.detail.title || entry.detail.name || entry.detail.number || entry.target_id)}</td>
+        <td>${esc(names[entry.detail.tenant_id] || (entry.action === "tenant.created" ? entry.detail.name : "") || "")}</td>
       </tr>`))
     : empty("No activity yet", "Member changes will be listed here.");
 }

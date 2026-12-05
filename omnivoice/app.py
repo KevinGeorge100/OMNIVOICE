@@ -293,6 +293,26 @@ def create_app(settings=None, *, research_client=None):
             return actor
         raise HTTPException(403, "Owner access required")
 
+    async def resolve_actor(who: str, authorization: str, omni_session: str | None):
+        """Who is acting, for the audit trail: "server-admin", an account id, or "tenant-token:<id>"."""
+        if who == "admin":
+            admin_token = settings.admin_token.get_secret_value()
+            if (admin_token and authorization.startswith("Bearer ")
+                    and secrets.compare_digest(authorization[7:], admin_token)):
+                return "server-admin"
+            row = await session_user(omni_session)
+            return row["user_id"] if row else "server-admin"
+        if who.startswith("member:"):
+            return who.removeprefix("member:")
+        return f"tenant-token:{who}"
+
+    async def acting(
+        who=Depends(identity),
+        authorization: str = Header(default=""),
+        omni_session: str | None = Cookie(default=None, alias="omni_session"),
+    ):
+        return await resolve_actor(who, authorization, omni_session)
+
     role_rank = {"read-only": 1, "operator": 2, "admin": 3}
 
     async def tenant_role(tenant_id: str, who: str):
@@ -533,7 +553,12 @@ def create_app(settings=None, *, research_client=None):
                 row["detail"] = json.loads(row["detail"])
             except ValueError:
                 row["detail"] = {"unreadable": True}
-            row["actor_label"] = "server admin token" if row["actor"] == "server-admin" else names.get(row["actor"], "deleted account")
+            if row["actor"] == "server-admin":
+                row["actor_label"] = "server admin token"
+            elif row["actor"].startswith("tenant-token:"):
+                row["actor_label"] = "enterprise API token"
+            else:
+                row["actor_label"] = names.get(row["actor"], "deleted account")
         return rows
 
     @app.get("/api/users", dependencies=[Depends(owner)])
@@ -739,10 +764,14 @@ def create_app(settings=None, *, research_client=None):
         )
 
     @app.post("/api/tenants/{tenant_id}/faqs", status_code=201)
-    async def faq(body: FAQInput, tenant=Depends(tenant_manager)):
+    async def faq(body: FAQInput, tenant=Depends(tenant_manager), actor: str = Depends(acting)):
         limit_api("knowledge_write", tenant["id"], 12)
         item = await services.store.add_knowledge(
-            tenant["id"], "faq", body.question, body.answer, body.approved
+            tenant["id"], "faq", body.question, body.answer, body.approved,
+            extra=lambda item_id: [audit_statement(
+                actor, "knowledge.faq_added", item_id, "",
+                {"tenant_id": tenant["id"], "title": body.question[:120], "approved": body.approved},
+            )],
         )
         services.knowledge.invalidate(tenant["id"])
         await services.knowledge.refresh(tenant["id"])
@@ -766,7 +795,9 @@ def create_app(settings=None, *, research_client=None):
         return {"id": slot_id}
 
     @app.post("/api/tenants/{tenant_id}/documents", status_code=201)
-    async def document(file: UploadFile = File(...), tenant=Depends(tenant_manager)):
+    async def document(
+        file: UploadFile = File(...), tenant=Depends(tenant_manager), actor: str = Depends(acting),
+    ):
         limit_api("knowledge_write", tenant["id"], 12)
         raw = await file.read(5 * 1024 * 1024 + 1)
         if len(raw) > 5 * 1024 * 1024:
@@ -792,14 +823,31 @@ def create_app(settings=None, *, research_client=None):
             ) from None
         if not text.strip() or len(text) > 300000:
             raise HTTPException(422, "Document must contain 1–300,000 extracted characters")
-        item = await services.store.add_knowledge(tenant["id"], "document", name, text)
+        item = await services.store.add_knowledge(
+            tenant["id"], "document", name, text,
+            extra=lambda item_id: [audit_statement(
+                actor, "knowledge.document_added", item_id, "",
+                {"tenant_id": tenant["id"], "title": name[:120], "characters": len(text)},
+            )],
+        )
         services.knowledge.invalidate(tenant["id"])
         await services.knowledge.refresh(tenant["id"])
         return {"id": item, "characters": len(text)}
 
     @app.delete("/api/tenants/{tenant_id}/knowledge/{item_id}")
-    async def delete_knowledge(item_id: str, tenant=Depends(tenant_manager)):
-        if not await services.store.delete_knowledge(tenant["id"], item_id):
+    async def delete_knowledge(
+        item_id: str, tenant=Depends(tenant_manager), actor: str = Depends(acting),
+    ):
+        item = await services.store.one(
+            "SELECT kind,title FROM knowledge WHERE id=? AND tenant_id=?", (item_id, tenant["id"]),
+        )
+        if not item or not await services.store.delete_knowledge(
+            tenant["id"], item_id,
+            extra=[audit_statement(
+                actor, "knowledge.deleted", item_id, "",
+                {"tenant_id": tenant["id"], "kind": item["kind"], "title": item["title"][:120]},
+            )],
+        ):
             raise HTTPException(404, "Knowledge item not found")
         services.knowledge.invalidate(tenant["id"])
         return {"deleted": True}
@@ -811,14 +859,17 @@ def create_app(settings=None, *, research_client=None):
         )
 
     @app.post("/api/tenants/{tenant_id}/lines", status_code=201)
-    async def add_line(body: LineInput, tenant=Depends(tenant_manager)):
+    async def add_line(body: LineInput, tenant=Depends(tenant_manager), actor: str = Depends(acting)):
         line_id, stream_secret = uuid4().hex, secrets.token_urlsafe(32)
         try:
-            await services.store.execute(
-                "INSERT INTO lines VALUES (?,?,?,?,?)",
-                (line_id, tenant["id"], body.provider, body.number, stream_secret),
-            )
-        except Exception:
+            await services.store.batch([
+                ("INSERT INTO lines VALUES (?,?,?,?,?)",
+                 (line_id, tenant["id"], body.provider, body.number, stream_secret)),
+                audit_statement(actor, "line.added", line_id, "", {
+                    "tenant_id": tenant["id"], "provider": body.provider, "number": body.number,
+                }),
+            ])
+        except sqlite3.IntegrityError:
             raise HTTPException(409, "Phone number is already configured") from None
         return {
             "id": line_id,
@@ -1017,7 +1068,7 @@ def create_app(settings=None, *, research_client=None):
         return [*remote, *local]
 
     @app.post("/api/tenants/{tenant_id}/tools", dependencies=[Depends(admin)])
-    async def add_tool(body: ToolInput, tenant=Depends(tenant_manager)):
+    async def add_tool(body: ToolInput, tenant=Depends(tenant_manager), actor: str = Depends(acting)):
         config = body.model_dump()
         if body.name in services.tool_registry.reserved_names():
             raise HTTPException(422, "Tool name is reserved by the agent registry")
@@ -1028,14 +1079,21 @@ def create_app(settings=None, *, research_client=None):
             raise HTTPException(
                 422, "Invalid tool schema, public HTTPS endpoint, or confirmation template"
             ) from None
-        await services.store.execute(
-            "INSERT INTO tools VALUES (?,?,?) ON CONFLICT(tenant_id,name) DO UPDATE SET config=excluded.config",
-            (tenant["id"], body.name, json.dumps(config)),
-        )
+        replaced = bool(await services.store.one(
+            "SELECT 1 FROM tools WHERE tenant_id=? AND name=?", (tenant["id"], body.name),
+        ))
+        await services.store.batch([
+            ("INSERT INTO tools VALUES (?,?,?) ON CONFLICT(tenant_id,name) DO UPDATE SET config=excluded.config",
+             (tenant["id"], body.name, json.dumps(config))),
+            # Only names and kinds: never the endpoint URL or the secret's env var name.
+            audit_statement(actor, "tool.registered", f"{tenant['id']}:{body.name}", "", {
+                "tenant_id": tenant["id"], "name": body.name, "kind": body.kind, "replaced": replaced,
+            }),
+        ])
         return {"registered": body.name}
 
     @app.post("/api/tenants/{tenant_id}/dial")
-    async def dial(body: DialInput, tenant=Depends(tenant_manager)):
+    async def dial(body: DialInput, tenant=Depends(tenant_manager), actor: str = Depends(acting)):
         limit_api("dial", tenant["id"], 6)
         snapshot = services.capacity.snapshot()
         if snapshot["saturated"] or services.capacity.tenant_calls(tenant["id"]) >= settings.tenant_max_calls:
@@ -1087,6 +1145,12 @@ def create_app(settings=None, *, research_client=None):
             }
         else:
             raise HTTPException(422, "Unsupported carrier")
+        # Spend is recorded first: without an audit row the carrier is never called. The callee's
+        # number is caller data and is deliberately not stored.
+        await services.store.batch([audit_statement(
+            actor, "call.dial_requested", body.line_id, "",
+            {"tenant_id": tenant["id"], "line_id": body.line_id, "provider": line["provider"]},
+        )])
         try:
             if line["provider"] == "vobiz":
                 response = await services.http.post(

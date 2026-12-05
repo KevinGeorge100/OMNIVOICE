@@ -176,22 +176,38 @@ class Store:
             row.pop("token_hash")
         return row
 
-    async def add_knowledge(self, tenant_id, kind, title, content, approved=False):
+    async def add_knowledge(self, tenant_id, kind, title, content, approved=False, extra=lambda item_id: ()):
+        """`extra(item_id)` returns more statements (an audit row) committed with the insert."""
         item_id = uuid4().hex
         async with self.lock:
-            await self.db.execute(
-                "INSERT INTO knowledge VALUES (?,?,?,?,?,?,?)",
-                (item_id, tenant_id, kind, title, content, int(approved), time.time()),
-            )
-            await self.db.execute("UPDATE tenants SET revision=revision+1 WHERE id=?", (tenant_id,))
-            await self.db.commit()
+            try:
+                await self.db.execute(
+                    "INSERT INTO knowledge VALUES (?,?,?,?,?,?,?)",
+                    (item_id, tenant_id, kind, title, content, int(approved), time.time()),
+                )
+                await self.db.execute("UPDATE tenants SET revision=revision+1 WHERE id=?", (tenant_id,))
+                for sql, args in extra(item_id):
+                    await self.db.execute(sql, args)
+                await self.db.commit()
+            except BaseException:
+                await self.db.rollback()
+                raise
         return item_id
 
-    async def delete_knowledge(self, tenant_id, item_id):
+    async def delete_knowledge(self, tenant_id, item_id, extra=()):
+        """Returns rows deleted; `extra` statements (an audit row) commit only if a row was deleted."""
         async with self.lock:
-            cursor = await self.db.execute(
-                "DELETE FROM knowledge WHERE id=? AND tenant_id=?", (item_id, tenant_id)
-            )
-            await self.db.execute("UPDATE tenants SET revision=revision+1 WHERE id=?", (tenant_id,))
-            await self.db.commit()
-            return cursor.rowcount
+            try:
+                cursor = await self.db.execute(
+                    "DELETE FROM knowledge WHERE id=? AND tenant_id=?", (item_id, tenant_id)
+                )
+                deleted = cursor.rowcount
+                if deleted:
+                    await self.db.execute("UPDATE tenants SET revision=revision+1 WHERE id=?", (tenant_id,))
+                    for sql, args in extra:
+                        await self.db.execute(sql, args)
+                await self.db.commit()
+            except BaseException:
+                await self.db.rollback()
+                raise
+            return deleted
