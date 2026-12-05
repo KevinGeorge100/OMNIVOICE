@@ -71,7 +71,7 @@ Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` 
 | **OV-049** | Close Iteration 3 (demo, retro) and open Iteration 4 | Process | P1 | **Done** (branch `task/OV-049-iteration-3-close`) | OV-048 |
 | **OV-050** | Self-service password change (current password required, revoke other sessions, audited, console control) | Feature | P1 | **Done** (branch `task/OV-050-change-password`: `POST /api/auth/password`, console Change password, `tests/test_password_change.py`) | OV-038 |
 | **OV-051** | Audit coverage for admin configuration: tool registration, line add, knowledge add/delete and outbound dial requests (atomic with the change; the dial is recorded before the carrier is called) | Feature | P2 | **Done** (branch `task/OV-051-audit-config`: `tests/test_audit_config.py`) | OV-046 |
-| **OV-052** | Password policy beyond length (deny-list, no email in password) and an offline owner-password reset command (no recovery today if the owner forgets it) | Feature | P2 | Planned | OV-050 |
+| **OV-052** | Password policy beyond length (deny-list, no email in password) and an offline owner-password reset command (no recovery today if the owner forgets it) | Feature | P2 | **Done on branch** (`task/OV-052-password-policy`: `omnivoice/passwords.py` deny-list, repeats, sequences, email-in-password, applied at setup/create/reset/change but not at sign-in; `python -m omnivoice.reset_owner` resets the owner offline, revokes sessions, audits as `offline-reset`; `tests/test_password_policy.py`) | OV-050 |
 | **OV-053** | Audit follow-ups: record carrier-connection secret views, dial outcome and a correlation id, and decide retention for knowledge titles copied into the trail | Feature | P2 | Planned | OV-051 |
 
 ## Detailed Backlog Items

@@ -19,8 +19,8 @@ import uvicorn
 from playwright.sync_api import sync_playwright
 
 ADMIN_TOKEN = "isolated-team-test-token"
-OWNER = ("owner@example.com", "owner-passphrase-123")
-MEMBER = ("viewer@example.com", "viewer-passphrase-123")
+OWNER = ("owner@example.com", "lantern-orchard-shelf-1")
+MEMBER = ("viewer@example.com", "pebble-harbor-signal-2")
 
 
 def api(port, path, body):

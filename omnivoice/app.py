@@ -52,6 +52,7 @@ from .models import (
     UserInput,
     UserUpdate,
 )
+from .passwords import weakness
 from .providers import Groq
 from .rag import Embedder, Knowledge
 from .research_observability import ResearchObserver
@@ -408,6 +409,8 @@ def create_app(settings=None, *, research_client=None):
         if not allowed:
             raise HTTPException(403, "Initial setup requires the administrator token")
         email = body.email.strip().lower()
+        if problem := weakness(body.password, email):
+            raise HTTPException(422, problem)
         user_id = uuid4().hex
         hashed = await asyncio.to_thread(password_hash, body.password)
         # Atomic: the row is inserted only while the users table is still empty.
@@ -478,6 +481,8 @@ def create_app(settings=None, *, research_client=None):
             raise HTTPException(403, "Current password is incorrect")
         if body.current_password == body.new_password:  # not compare_digest: it rejects non-ASCII str
             raise HTTPException(422, "Choose a password different from the current one")
+        if problem := weakness(body.new_password, row["email"]):
+            raise HTTPException(422, problem)
         hashed = await asyncio.to_thread(password_hash, body.new_password)
         try:
             await services.store.batch([
@@ -555,6 +560,8 @@ def create_app(settings=None, *, research_client=None):
                 row["detail"] = {"unreadable": True}
             if row["actor"] == "server-admin":
                 row["actor_label"] = "server admin token"
+            elif row["actor"] == "offline-reset":
+                row["actor_label"] = "offline reset command"
             elif row["actor"].startswith("tenant-token:"):
                 row["actor_label"] = "enterprise API token"
             else:
@@ -570,6 +577,8 @@ def create_app(settings=None, *, research_client=None):
     async def create_user(body: UserInput, actor: str = Depends(owner)):
         limit_api("user_admin", "owner", 30)
         email = body.email.strip().lower()
+        if problem := weakness(body.password, email):
+            raise HTTPException(422, problem)
         tenant_ids = await valid_member_tenants(body.tenant_ids)
         if body.role in ("operator", "read-only") and not tenant_ids:
             raise HTTPException(422, "Operators and read-only members need at least one tenant")
@@ -621,6 +630,8 @@ def create_app(settings=None, *, research_client=None):
                 "tenant_ids": [before["tenant_ids"], tenant_ids],
             }))
         if body.password:
+            if problem := weakness(body.password, current["email"]):
+                raise HTTPException(422, problem)
             hashed = await asyncio.to_thread(password_hash, body.password)
             statements += [
                 ("UPDATE users SET password_hash=? WHERE id=?", (hashed, user_id)),

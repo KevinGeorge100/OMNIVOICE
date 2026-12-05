@@ -9,6 +9,7 @@ const auditLabels = {
   "user.password_reset": "Reset password",
   "user.deleted": "Removed member",
   "user.password_changed": "Changed own password",
+  "user.password_reset_offline": "Owner password reset (offline)",
   "tenant.created": "Created enterprise",
   "line.added": "Registered phone line",
   "tool.registered": "Registered tool",

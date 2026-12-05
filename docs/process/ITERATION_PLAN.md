@@ -10,6 +10,7 @@ Process: `ENGINEERING_PROCESS.md`. One section per iteration, newest first. Stat
 | OV-050 | Self-service password change | A signed-in member can change their own password (current password required); other sessions revoked; audited; console control; tests | Done on branch (awaiting merge) |
 | OV-051 | Audit coverage for admin configuration | Tool registration, line add, knowledge add/delete and outbound dial requests recorded with actor; shown in Recent activity | Done on branch (awaiting merge) |
 | OV-043 | Reconcile docs | PROJECT_STATUS, DEPLOYMENT (Vobiz) and PRD scope match Phase 2; handoff docs 00-10 refreshed to the post-OV-051 state | Done on branch (awaiting merge) |
+| OV-052 | Password policy and offline owner reset | Weak passwords refused when set (not at sign-in); owner can recover via `python -m omnivoice.reset_owner` on the server; audited; tests | Done on branch (awaiting merge) |
 | OV-042 | Branch and worktree consolidation | Owner decides merge/abandon for each stale branch and worktree; nothing deleted without approval | Blocked on owner decisions |
 
 Not in this iteration (blocked on the owner): OV-039 Railway productionisation (account and plan), OV-040 real-phone acceptance (owner present, provider quota), and the open decisions in `docs/PHASE2_PRODUCT_CONTRACT.md` (language matrix, deploy target, appointment model, outbound dialing).
