@@ -40,7 +40,7 @@ Callers hear an automatic greeting, ask contextual questions, receive grounded a
 
 ### 5.1 Telephony
 
-Support concurrent inbound and outbound audio over real PSTN/SIP calls through carrier-specific adapters. Exotel and Twilio are in scope. The current India-focused implementation uses Exotel, Sarvam speech services and Groq inference.
+Support concurrent inbound and outbound audio over real PSTN/SIP calls through carrier-specific adapters. Exotel and Twilio are in scope. The current India-focused implementation uses Exotel, Sarvam speech services and Groq inference. *Reconciled 2026-12-05 (OV-043):* for Phase 2 (product) the verified carrier path is Vobiz (owner decision 2026-12-03, `docs/PHASE2_PRODUCT_CONTRACT.md`); Exotel is historical evidence (three calls, OV-005), and the Twilio and KooKoo adapters are compatibility status only until validated.
 
 Media ingestion, recognition, reasoning, retrieval, synthesis and playback must remain asynchronous. Background work must not block foreground audio processing.
 
@@ -265,6 +265,7 @@ Treat user-reported, instrumented, simulated and independently verified results 
 | 1.3 | 2026-09-20 | Product UI | Product interface separation | Dedicated review navigation removed; standard operational views used |
 | 1.4 | 2026-10-03 | 5.1, 7 | Sentence-by-sentence TTS flush and per-chunk padding → streaming phrase delivery, one utterance flush, continuous PCM framing and turn-level continuity telemetry | OV-023 implemented; live bidirectional telephony gateway validation passed; real PSTN re-validation deferred due to Exotel trial credit constraint |
 | 1.5 | 2026-10-04 | 5.2, 5.4, 7 | Natural dialogue & limitation handling → grounded refusal, repetition prevention, strict clarification gating and next-best actions | OV-024 dialogue policy and telemetry; live bidirectional telephony gateway validation passed; real PSTN re-validation deferred due to Exotel trial credit constraint |
+| 1.6 | 2026-12-05 | 5.1, 9 | Carrier scope "Exotel and Twilio" → Vobiz as the single verified carrier path; roles, audit trail and account auth added as Phase 2 scope | Phase 2 (product) contract in `docs/PHASE2_PRODUCT_CONTRACT.md`; the five invariants are unchanged; no new real-call evidence |
 
 Version 1.1 also records user-confirmed greeting/conversation functionality, ongoing naturalness work and the agile update protocol. The reported 15–25s/3–6s figures are not adopted as achieved OmniVoice end-to-end benchmarks.
 

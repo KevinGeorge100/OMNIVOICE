@@ -1,7 +1,7 @@
 # 09 — Migration Guide (to Claude Pro / Claude Code)
 
 ## What moves
-- The Git repository (all local branches, the stash and worktrees are **local-only**: only `main` has an upstream). Back up the whole folder `C:\Projects\OMNIVOICE` including `.git` before any machine change, e.g. a zip or `git bundle create omnivoice.bundle --all` (read-only for the repo). Do not rely on GitHub: `codex/*`, `task/*` branches and the uncommitted work are not there.
+- The Git repository (all local branches, the stash and worktrees are **local-only**: only `main` has an upstream). Back up the whole folder `C:\Projects\OMNIVOICE` including `.git` before any machine change, e.g. a zip or `git bundle create omnivoice.bundle --all` (read-only for the repo). Do not rely on GitHub: unmerged `codex/*` and `task/*` branches, the stash and any uncommitted work are not there.
 - Untracked `report_assets/` (and this handoff ZIP). Everything else is committed and pushed (`main` = `origin/main`).
 - This handoff package (`docs/handoff/claude/`, root `CLAUDE.md`).
 

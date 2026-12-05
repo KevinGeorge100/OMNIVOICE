@@ -11,7 +11,7 @@ cd C:\Projects\OMNIVOICE
 .\.venv\Scripts\python.exe -m omnivoice.cli models   # downloads Silero ONNX if absent (models/ is git-ignored)
 .\start.ps1                                          # local server on http://127.0.0.1:8000
 ```
-First console visit (with the uncommitted auth) shows "Create your operator account" while no user exists; otherwise sign in. Without that code, the console used the admin token.
+First console visit shows "Create your operator account" while no user exists (setup needs the admin token); otherwise sign in. The owner manages members under Team; API-token connection is still available.
 
 ## Final demo (Vobiz, Windows)
 `.\demo.ps1 -Reset` → waits for "OMNIVOICE DEMO READY"; `.\demo-status.ps1`; `.\demo-stop.ps1`. Details: `docs/FINAL_DEMO_STARTUP.md`, `FINAL_DEMO_RUNBOOK.md`, `FINAL_DEMO_CHECKLIST.md`, `FINAL_DEMO_SCRIPT.md`. Uses a Cloudflare Quick Tunnel and a synthetic demo tenant (`scripts/seed_demo.py`, `reset_demo.py`). Vobiz preflight: `scripts/vobiz_demo_preflight.py`, `scripts/check_vobiz_answer_url.py`. Carrier details: `docs/integrations/VOBIZ.md`. Calling a real number costs carrier minutes and needs the user's presence — never place calls autonomously.
@@ -24,7 +24,7 @@ First console visit (with the uncommitted auth) shows "Create your operator acco
 git diff --check
 powershell -ExecutionPolicy Bypass -File .\scripts\verify-dod.ps1   # 6 gates incl. Next.js build
 ```
-Last observed (2026-12-03): `verify-dod.ps1` 6/6 (348 passed, ruff clean, landing build, both browser checks); GitHub CI green on main (run 47058824140).
+Last observed (2026-12-05): `verify-dod.ps1` 6/6 (417 passed, ruff clean, landing build, three browser checks: console, account, team); GitHub CI green on main (run 47480531797).
 
 ## Docker / Railway
 `docker build` uses `Dockerfile` (single worker, `/app/data` volume). `docs/DEPLOYMENT.md` lists env contract and Railway/Fly/VPS notes. **No Railway project exists.** `PORT` handling passed a static source audit (see doc 03) but is not yet proven on Railway. Before first deploy verify: Railway public networking uses the injected `PORT`, volume mount at `/app/data`, `OMNI_PUBLIC_BASE_URL`, WSS/SSE through the proxy, `/healthz` and `/readyz`, SQLite backup, rollback plan.

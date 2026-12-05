@@ -25,7 +25,7 @@ Authoritative sources: `docs/research/FINAL_METRICS_REGISTRY.md` (denominators a
 Real-PSTN business-action/booking; repeatable multi-call reliability; mouth-to-ear latency; Railway-hosted behaviour; multilingual speech quality beyond interface mappings; Vobiz outbound; Twilio live PSTN; load/concurrency on PSTN; backups/rollback drills. The external base paper referenced by the research is not in the repo.
 
 ## Test baseline discrepancy
-PROJECT_STATUS (OV-033) records 279 tests, browser E2E 20/20, release gate 6/6. During handoff, pytest on the current working tree collected and passed 340 tests; browser E2E and verify-dod were not rerun. Do not merge the two counts into one history.
+PROJECT_STATUS (OV-033) records 279 tests, browser E2E 20/20, release gate 6/6. During handoff, pytest on the current working tree collected and passed 340 tests; browser E2E and verify-dod were not rerun. Later gate runs are recorded in `docs/process/ITERATION_PLAN.md` (417 passed on 2026-12-05). Do not merge the counts into one history.
 
 ## Open research items (from docs)
 Unresolved sanitized Groq `protocol`/`exhausted` slot-stage event; ambiguous follow-up label adjudication; naturalness/multilingual measurement; provider variability.

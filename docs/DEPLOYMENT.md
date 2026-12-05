@@ -3,6 +3,7 @@
 **Document Version:** 1.0  
 **Task Reference:** OV-027  
 **Status:** Deployment preparation; Railway service and carrier cutover not yet validated
+**Reconciled:** 2026-12-05 (OV-043). The Phase 2 verified carrier path is **Vobiz** (owner decision 2026-12-03; one controlled real inbound call on 2026-10-26, evidence in `docs/research/VOBIZ_PSTN_VALIDATION_TEMPLATE.md`). Section 6A is the Vobiz cutover; sections 6-8 describe the Exotel procedure (historical evidence only; trial credit exhausted). The deploy target (Railway vs Fly.io Mumbai) is still an open decision and nothing has been deployed.
 
 ---
 
@@ -144,7 +145,21 @@ curl -i https://<assigned-cloud-domain>/readyz
 
 ---
 
-## 6. Exotel Telephony Cutover
+## 6A. Vobiz Telephony Cutover (verified carrier path)
+
+Do **not** change Vobiz configuration until `/healthz` and `/readyz` return HTTP 200 and `OMNI_PUBLIC_BASE_URL` is the real public HTTPS origin. The full procedure, answer-URL rules and first-call script are in `docs/integrations/VOBIZ.md`; in short:
+
+1. Sign in to the console (owner account, or `OMNI_ADMIN_TOKEN`). In **Phone numbers**, register the Vobiz DID as a line (provider `vobiz`, E.164 number).
+2. Open the line's **Connection details** and copy the protected Answer URL (shape `https://<assigned-cloud-domain>/webhooks/vobiz/<line_id>/<stream_secret>`; never paste a real secret into documentation or tickets).
+3. In the Vobiz console, create a Voice Application with that URL as the Primary Answer URL, method POST, and attach the DID. Leave Hangup and Fallback URLs blank.
+4. Make one manually initiated inbound call and check the greeting, the turns, the call history and capacity release. Outbound dialing needs `OMNI_ENABLE_OUTBOUND=true`, `OMNI_VOBIZ_AUTH_ID`, `OMNI_VOBIZ_AUTH_TOKEN` and recipient consent, and is unverified on Vobiz.
+5. Rollback: re-point the Vobiz application's Answer URL to the previous known-good endpoint and save.
+
+This section describes a procedure; it is not evidence that a Railway deployment works.
+
+---
+
+## 6. Exotel Telephony Cutover (historical)
 
 Do **not** alter Exotel telephony configuration until `/healthz` and `/readyz` return HTTP 200.
 

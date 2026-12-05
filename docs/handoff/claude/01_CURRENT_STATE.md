@@ -1,15 +1,15 @@
-# 01 — Current State (refreshed 2026-12-03; sections A and "Working tree" are the 2026-12-02 handoff snapshot)
+# 01 — Current State (refreshed 2026-12-05; section A and "Working tree" are the 2026-12-02 handoff snapshot, kept as history)
 
-## Current state (2026-12-03, verified)
+## Current state (2026-12-05, verified)
 | Item | Value |
 |---|---|
-| Branch / HEAD | `main` at `05cee54` (OV-044) = `origin/main`; work on `task/OV-XXX` branches |
-| CI | GitHub Actions `ci` green on `main`, run 47058824140 (ruff, `python -m pytest`, landing build) |
-| Release gate | `scripts/verify-dod.ps1` 6/6 on 2026-12-03: 348 passed, ruff clean, landing build, `browser_check.py` + `browser_account_check.py` (this is a local gate run, not CI) |
-| Merged since handoff | OV-035 account auth + bookings (hardened after independent review), OV-041 CI (plus a test deflake), OV-044 CI hygiene, process docs under `docs/process/` |
-| Still open | OV-038 (role enforcement, member provisioning, member tenant list, Origin/CSRF, session purge); OV-032/039 Railway deployment (blocked on account); Phase 2 items OV-036..OV-043 |
-| Untracked | `report_assets/` (do not touch) |
-| Deleted | merged `task/*` branches (OV-034, OV-035, OV-041 x3); `codex/*` and unmerged `task/OV-032-cloud-deployment` remain |
+| Branch / HEAD | `main` at `fdc07aa` (OV-051) = `origin/main`; work on `task/OV-XXX` branches |
+| CI | GitHub Actions `ci` green on `main`, run 47480531797 (ruff, `python -m pytest`, landing build) |
+| Release gate | `scripts/verify-dod.ps1` 6/6 on 2026-12-05: 417 passed, ruff clean, landing build, `browser_check.py` + `browser_account_check.py` + `browser_team_check.py` (a local gate run, not CI) |
+| Merged since handoff | OV-035 account auth + bookings, OV-036 Phase 2 contract, OV-037 failure-scenario suite, OV-038 RBAC + CSRF + session purge, OV-041 CI, OV-044 CI hygiene, OV-046 audit trail, OV-047 console Team panel, OV-048 atomic changes/tool redaction/audit retention, OV-050 self-service password change, OV-051 audit of config changes, process docs under `docs/process/` |
+| Still open | OV-039 Railway (blocked on account/plan); OV-040 real-phone acceptance (needs owner and provider quota); OV-042 branch/worktree decisions; OV-043 docs reconciliation (this refresh); OV-052 password policy and owner recovery; OV-053 audit follow-ups; open decisions: language matrix, deploy target, appointment model, outbound dialing |
+| Untracked | `report_assets/` and `docs/handoff/omnivoice-claude-handoff.zip` (do not touch) |
+| Branches | merged `task/OV-046..051` branches still exist locally (deletable once the owner agrees); `codex/*`, `feat/conversation-naturalness`, `task/OV-023/024/032` remain; not in `main` (verified with `merge-base --is-ancestor`): `task/OV-032-cloud-deployment`, `codex/kookoo-carrier-adapter`, `feat/conversation-naturalness`, `codex/brand-logo-preservation`; stash `stash@{0}` and two `.codex` worktrees remain |
 
 ## A. Verified repository facts (2026-12-02 handoff snapshot; superseded where the table above differs)
 | Item | Value |
@@ -28,17 +28,17 @@
 | Ruff (`omnivoice tests`) | passes (run during handoff prep, read-only) |
 | Pytest | 340 passed (run in `.venv`, working tree as found + docs edit) |
 
-### Working tree (uncommitted)
+### Working tree (HISTORICAL: the 2026-12-02 handoff snapshot; this work is long since merged)
 Modified: `docs/DEVELOPER_GUIDE.md`, `omnivoice/app.py`, `omnivoice/models.py`, `omnivoice/static/app.js`, `omnivoice/static/index.html`, `omnivoice/static/operations.js`, `omnivoice/store.py`, `tests/test_api.py`.
 Untracked: `report_assets/` (≈1.1 MB screenshots; intentionally untouched; not part of the feature). After this handoff task, `docs/handoff/` and a root `CLAUDE.md` are additionally untracked.
 
-What the uncommitted code does (inspected, tested, **not committed**):
+What that code did at handoff time (inspected and tested then; merged later as OV-035):
 - Account auth: `GET /api/auth/status`, `POST /api/auth/setup` (first owner only, 409 afterwards), `/login`, `/logout`; PBKDF2-SHA256 (200k) password hashes; session token stored hashed; HttpOnly `omni_session` cookie (12 h, or 30 d with "remember"). New tables `users`, `sessions`, `tenant_members`.
 - `identity()` accepts Bearer (admin token or tenant token) **or** session cookie; owner/admin → admin access; other users limited to tenants in `tenant_members`.
 - `GET /api/tenants/{id}/bookings` + "Confirmed bookings" table in the console.
 - Tests: `test_account_setup_login_status_and_logout`, bookings assertions in `tests/test_api.py`.
 - Update 2026-12-03 (OV-035, branch `task/OV-035-account-auth-bookings`): the cookie `Secure` flag is now configurable (`OMNI_COOKIE_SECURE`, default `auto` = Secure on HTTPS requests); the console again offers the API-token "Connect console" path; a sign-in-after-reload bug was fixed; `tests/browser_account_check.py` was added; the release gate passed 6/6 with 345 tests. The statements below about the branch and uncommitted state describe the state at handoff time.
-- Remaining gaps: **no code path inserts into `tenant_members`**, so non-admin members cannot actually be created; roles `operator`/`read-only` do not exist; no auth rate-limit specific to login (generic limiter state UNKNOWN for these routes); no CSRF token (SameSite=lax only).
+- Gaps at handoff time (all closed since by OV-038/046/047/050): member provisioning, operator/read-only roles, login rate limits and CSRF checks.
 - A paragraph describing these auth endpoints was added to `docs/DEVELOPER_GUIDE.md` in the session immediately before this handoff (documentation only).
 
 ### Recent history (newest first)
@@ -59,7 +59,7 @@ No root `AGENTS.md` or `CLAUDE.md` existed before this handoff. Existing: `.agen
 - Vobiz adapter + **one** controlled real inbound PSTN call on 2026-10-26 (greeting + one answer, 2 turns, 1 barge-in, 0 actions).
 
 ## C. Phase 2 implementation actually completed
-Almost none is *attributable to Phase 2* as a named effort: no Phase 2 plan exists in the repo (see doc 02). Related post-OV-034 work that moves toward the contract: Vobiz adapter/preflight/launcher, grounded demo booking (committed); account login, bookings API/console list (uncommitted).
+Merged to `main` (scripted/local evidence only; nothing here is real-call evidence): Phase 2 contract (OV-036), the six failure scenarios as regression tests (OV-037), account auth and bookings (OV-035), four-tier RBAC with CSRF and session purge (OV-038), owner Team panel (OV-047), audit trail with atomic writes and retention (OV-046/048/051), self-service password change (OV-050). Not done: Railway deployment (OV-039) and the real-phone acceptance journey (OV-040).
 
 ## D. Remaining work
 See `06_BACKLOG_AND_DEPENDENCIES.md` and `08_OPEN_QUESTIONS_AND_BLOCKERS.md`.

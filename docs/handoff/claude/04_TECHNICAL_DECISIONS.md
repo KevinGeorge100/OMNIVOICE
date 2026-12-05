@@ -17,8 +17,8 @@ Sources: `docs/adr/ADR-001`, `docs/ARCHITECTURE.md`, `docs/DEPLOYMENT.md`, `docs
 | D11 | Workflow: backlog ID → task branch off clean `main` → plan → implement → tests → `scripts/verify-dod.ps1` → CodeRabbit (`cr review --uncommitted`) → triage → completion report → **human approval** → commit → ff-merge → push → delete branch | `.agents/rules/development_workflow.md` | Strict no-scope-expansion rule; discoveries become proposed OV items |
 | D12 | Vobiz is the current carrier path (µ-law 8 kHz); demo uses Cloudflare Quick Tunnel | Exotel trial credit exhausted | Quick tunnel is temporary; not a production ingress |
 | D13 | Railway (Singapore) recommended primary cloud; Fly.io Mumbai alternative | `docs/DEPLOYMENT.md` | Not validated; see blockers |
-| D14 | Account auth via HttpOnly session cookie + owner bootstrap (uncommitted; decision date UNKNOWN; not yet user-approved in any document) | Replace paste-the-token console login | `Secure` flag now configurable (OV-035); still needs member provisioning, role model, login throttling, CSRF (OV-038) before launch |
+| D14 | Account auth via HttpOnly session cookie + owner bootstrap (merged in OV-035; role model and member management decided 2026-12-03 under OV-036/OV-038) | Replace paste-the-token console login | `Secure` flag configurable (OV-035); member provisioning, four-tier roles, login throttling and CSRF done (OV-038); password policy and owner recovery remain (OV-052) |
 
 ## Conflicts between the rules and Claude Code usage
 - `.agents/rules/*` address "Antigravity" and mention a CodeRabbit CLI; Claude Code should follow the *spirit* (backlog trace, no scope creep, human approval before commit, completion report) and use whatever reviewer the user prefers. Whether CodeRabbit is still available: UNKNOWN.
-- The workflow says never work on `main`, branch from clean `main`. The current branch is not a `task/OV-*` branch and the tree is dirty; ask the user how to proceed (see doc 09).
+- The workflow says never work on `main`, branch from clean `main`. Expected untracked items are only `report_assets/` and the handoff ZIP; anything else dirty needs the owner's decision (see doc 09).
