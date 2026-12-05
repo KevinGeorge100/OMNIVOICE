@@ -70,8 +70,9 @@ Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` 
 | **OV-048** | Auth hardening: member create/update/delete and tenant creation commit atomically with their audit row (`Store.batch`); `GET /tools` hides endpoint URL and `auth_env` below admin; audit retention (`OMNI_AUDIT_RETENTION_DAYS`, default 365, 0 = keep) | TechDebt | P2 | **Done** (branch `task/OV-048-auth-hardening`; owner to confirm the 365-day retention default; token rotation and tool registration are not audited) | OV-038 |
 | **OV-049** | Close Iteration 3 (demo, retro) and open Iteration 4 | Process | P1 | **Done** (branch `task/OV-049-iteration-3-close`) | OV-048 |
 | **OV-050** | Self-service password change (current password required, revoke other sessions, audited, console control) | Feature | P1 | **Done** (branch `task/OV-050-change-password`: `POST /api/auth/password`, console Change password, `tests/test_password_change.py`) | OV-038 |
-| **OV-051** | Audit coverage for admin configuration: tool registration, line add, knowledge delete, token events | Feature | P2 | Planned | OV-046 |
+| **OV-051** | Audit coverage for admin configuration: tool registration, line add, knowledge add/delete and outbound dial requests (atomic with the change; the dial is recorded before the carrier is called) | Feature | P2 | **Done** (branch `task/OV-051-audit-config`: `tests/test_audit_config.py`) | OV-046 |
 | **OV-052** | Password policy beyond length (deny-list, no email in password) and an offline owner-password reset command (no recovery today if the owner forgets it) | Feature | P2 | Planned | OV-050 |
+| **OV-053** | Audit follow-ups: record carrier-connection secret views, dial outcome and a correlation id, and decide retention for knowledge titles copied into the trail | Feature | P2 | Planned | OV-051 |
 
 ## Detailed Backlog Items
 

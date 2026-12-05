@@ -8,7 +8,7 @@ Process: `ENGINEERING_PROCESS.md`. One section per iteration, newest first. Stat
 | Item | Title | Acceptance criteria (summary) | Status |
 |---|---|---|---|
 | OV-050 | Self-service password change | A signed-in member can change their own password (current password required); other sessions revoked; audited; console control; tests | Done on branch (awaiting merge) |
-| OV-051 | Audit coverage for admin configuration | Tool registration, line add, knowledge delete and token events recorded with actor; shown in Recent activity | Planned |
+| OV-051 | Audit coverage for admin configuration | Tool registration, line add, knowledge add/delete and outbound dial requests recorded with actor; shown in Recent activity | Done on branch (awaiting merge) |
 | OV-043 | Reconcile docs | PROJECT_STATUS, DEPLOYMENT (Vobiz) and PRD scope match Phase 2; handoff docs 00-10 refreshed to the post-OV-048 state | Planned |
 | OV-042 | Branch and worktree consolidation | Owner decides merge/abandon for each stale branch and worktree; nothing deleted without approval | Blocked on owner decisions |
 

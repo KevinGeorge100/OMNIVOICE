@@ -108,6 +108,8 @@ def main():
             page.click("#submit-modal")
             page.locator("#team-list").get_by_role("cell", name=MEMBER[0]).wait_for()
             page.get_by_role("cell", name="Added member").wait_for()  # audit trail row
+            activity = page.inner_text("#audit-list")
+            assert "Created enterprise" in activity and "Clinic A" in activity, activity  # Enterprise column
             assert "Clinic A" in page.inner_text("#team-list")
             assert "Clinic B" not in page.inner_text("#team-list")
             checks.append("owner adds read-only member")
