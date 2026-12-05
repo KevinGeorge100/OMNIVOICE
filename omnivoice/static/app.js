@@ -72,6 +72,8 @@ function applyRole() {
   const addFaq = $("add-faq");
   if (addFaq) addFaq.hidden = !can("admin");
   if (currentPage === "team" && role !== "owner") showPage("overview");
+  const passwordButton = $("change-password-button");
+  if (passwordButton) passwordButton.hidden = token !== "__omnivoice_cookie__";  // API tokens have no account password
 }
 
 function modal(title, body, onSave, saveLabel = "Save") {

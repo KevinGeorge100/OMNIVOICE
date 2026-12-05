@@ -44,6 +44,7 @@ from .models import (
     FAQInput,
     LineInput,
     LoginInput,
+    PasswordChange,
     SalesLeadInput,
     SetupInput,
     TenantInput,
@@ -432,6 +433,39 @@ def create_app(settings=None, *, research_client=None):
             "authenticated": True,
             "user": {key: row[key] for key in ("id", "name", "email", "role")},
         }
+
+    @app.post("/api/auth/password")
+    async def auth_password(body: PasswordChange, request: Request):
+        """Change the signed-in account's own password; every other session is signed out."""
+        reject_cross_site(request)
+        cookie = request.cookies.get("omni_session")
+        session_row = await session_user(cookie)
+        if not session_row:
+            raise HTTPException(401, "Sign in required")  # API tokens have no account password
+        user_id = session_row["user_id"]
+        # A wrong password answers 403, not 401: the console treats 401 as an expired session.
+        if not (
+            services.capacity.allow_api("password_change", user_id, 10)
+            and services.capacity.allow_api(
+                "password_change_ip", request.client.host if request.client else "unknown", 30,
+            )
+        ):
+            raise HTTPException(429, "Too many attempts", headers={"Retry-After": "60"})
+        row = await services.store.one("SELECT email,password_hash FROM users WHERE id=?", (user_id,))
+        if not row or not await asyncio.to_thread(
+            password_matches, body.current_password, row["password_hash"],
+        ):
+            raise HTTPException(403, "Current password is incorrect")
+        if secrets.compare_digest(body.current_password, body.new_password):
+            raise HTTPException(422, "Choose a password different from the current one")
+        hashed = await asyncio.to_thread(password_hash, body.new_password)
+        await services.store.batch([
+            ("UPDATE users SET password_hash=? WHERE id=?", (hashed, user_id)),
+            ("DELETE FROM sessions WHERE user_id=? AND token_hash<>?", (user_id, token_hash(cookie))),
+            audit_statement(user_id, "user.password_changed", user_id, row["email"],
+                            {"other_sessions_revoked": True}),
+        ], must_change=0)
+        return {"changed": True}
 
     @app.post("/api/auth/logout")
     async def auth_logout(request: Request, response: Response):

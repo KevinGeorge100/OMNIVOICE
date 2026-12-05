@@ -81,6 +81,29 @@ def main():
             page.click("#auth-submit")
             disconnect.wait_for()
             checks.append("sign in after reload+logout")
+            new_password = "changed-passphrase-77"
+            page.click("#change-password-button")
+            page.fill("#modal input[name=current]", "wrong-current-pass")
+            page.fill("#modal input[name=next]", new_password)
+            page.fill("#modal input[name=confirm]", new_password)
+            page.click("#submit-modal")
+            page.wait_for_selector("#form-error:not(:empty)")
+            assert page.inner_text("#form-error") == "Current password is incorrect"
+            disconnect.wait_for()  # a wrong current password must not sign the user out
+            page.fill("#modal input[name=current]", password)
+            page.click("#submit-modal")
+            page.get_by_text("Password changed").wait_for()
+            checks.append("change own password")
+            disconnect.click()
+            page.get_by_role("heading", name="Sign in to your workspace").wait_for()
+            page.fill("#auth-email", "qa@example.com")
+            page.fill("#auth-password", password)
+            page.click("#auth-submit")
+            page.wait_for_selector("#auth-error:not(:empty)")
+            page.fill("#auth-password", new_password)
+            page.click("#auth-submit")
+            disconnect.wait_for()
+            checks.append("old password rejected, new password signs in")
             assert not errors, errors
             browser.close()
         server.should_exit = True

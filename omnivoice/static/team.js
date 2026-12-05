@@ -8,6 +8,7 @@ const auditLabels = {
   "user.access_changed": "Changed role or access",
   "user.password_reset": "Reset password",
   "user.deleted": "Removed member",
+  "user.password_changed": "Changed own password",
   "tenant.created": "Created enterprise"
 };
 
@@ -122,6 +123,21 @@ function removeMember(id) {
   }, "Remove");
 }
 
+function changePassword() {
+  if (token !== "__omnivoice_cookie__") return;
+  modal("Change your password", `<label class="field">Current password<input name="current" type="password" maxlength="128" autocomplete="current-password" required></label><label class="field">New password<input name="next" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="At least 12 characters" required></label><label class="field">Confirm new password<input name="confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><p class="help">Your other sessions are signed out. This one stays signed in.</p>`, async form => {
+    const next = String(form.get("next"));
+    if (next !== String(form.get("confirm"))) throw new Error("The new passwords do not match.");
+    await api("/api/auth/password", {
+      method: "POST",
+      body: JSON.stringify({ current_password: String(form.get("current")), new_password: next })
+    });
+    await refresh();
+    notify("Password changed. Other sessions were signed out.");
+  }, "Change password");
+}
+
+$("change-password-button")?.addEventListener("click", changePassword);
 $("add-member")?.addEventListener("click", addMember);
 document.addEventListener("click", event => {
   const target = event.target.closest("button");
