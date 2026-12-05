@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     public_base_url: str = ""
     cookie_secure: Literal["auto", "true", "false"] = "auto"
     session_purge_interval_seconds: int = Field(default=3600, ge=1)
+    audit_retention_days: int = Field(default=365, ge=0)  # 0 keeps audit entries forever
     event_recheck_seconds: float = Field(default=20, gt=0)
     sarvam_api_key: SecretStr = SecretStr("")
     gnani_api_key: SecretStr = Field(

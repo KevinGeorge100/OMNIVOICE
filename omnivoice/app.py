@@ -141,6 +141,11 @@ def create_app(settings=None, *, research_client=None):
                 await asyncio.sleep(settings.session_purge_interval_seconds)
                 try:
                     await services.store.execute("DELETE FROM sessions WHERE expires<=?", (time.time(),))
+                    if settings.audit_retention_days:
+                        await services.store.execute(
+                            "DELETE FROM audit_log WHERE at<?",
+                            (time.time() - settings.audit_retention_days * 86400,),
+                        )
                 except Exception as error:
                     logging.getLogger("omnivoice.auth").warning(
                         "session_purge_failed failure_type=%s", type(error).__name__
@@ -261,21 +266,30 @@ def create_app(settings=None, *, research_client=None):
         if who != "admin":
             raise HTTPException(403, "Administrator access required")
 
-    async def owner(
+    async def admin_actor(
         who=Depends(identity),
         authorization: str = Header(default=""),
         omni_session: str | None = Cookie(default=None, alias="omni_session"),
     ):
-        """Member management: the server admin token or a signed-in account with the owner role."""
+        """Administrator access; returns who acted: "server-admin" or the account's user id."""
         if who != "admin":
-            raise HTTPException(403, "Owner access required")
+            raise HTTPException(403, "Administrator access required")
         admin_token = settings.admin_token.get_secret_value()
         if (admin_token and authorization.startswith("Bearer ")
                 and secrets.compare_digest(authorization[7:], admin_token)):
             return "server-admin"
         row = await session_user(omni_session)
-        if row and row["role"] == "owner":
+        if row and row["role"] in ("owner", "admin"):
             return row["user_id"]
+        raise HTTPException(403, "Administrator access required")
+
+    async def owner(actor=Depends(admin_actor), omni_session: str | None = Cookie(default=None, alias="omni_session")):
+        """Member management: the server admin token or a signed-in account with the owner role."""
+        if actor == "server-admin":
+            return actor
+        row = await session_user(omni_session)
+        if row and row["role"] == "owner":
+            return actor
         raise HTTPException(403, "Owner access required")
 
     role_rank = {"read-only": 1, "operator": 2, "admin": 3}
@@ -450,29 +464,25 @@ def create_app(settings=None, *, research_client=None):
         )]
         return row
 
-    async def set_memberships(user_id: str, role: str, tenant_ids: list[str]):
-        await services.store.execute("DELETE FROM tenant_members WHERE user_id=?", (user_id,))
-        if role in ("operator", "read-only"):
-            for tenant_id in tenant_ids:
-                await services.store.execute(
-                    "INSERT INTO tenant_members VALUES (?,?,?)", (tenant_id, user_id, role),
-                )
+    def audit_statement(actor: str, action: str, target_id: str, target_email: str, detail: dict):
+        """An audit-log INSERT to run in the same transaction as the change it records.
 
-    async def audit(actor: str, action: str, target_id: str, target_email: str, detail: dict):
-        """Append an admin-action record. Never put passwords or hashes in `detail`.
-
-        A failed audit write is logged loudly but does not undo or misreport the completed action.
+        Never put passwords, hashes or tokens in `detail`.
         """
-        try:
-            await services.store.execute(
-                "INSERT INTO audit_log VALUES (?,?,?,?,?,?,?)",
-                (uuid4().hex, time.time(), actor, action, target_id, target_email,
-                 json.dumps(detail, ensure_ascii=False, sort_keys=True)),
-            )
-        except Exception as error:
-            logging.getLogger("omnivoice.auth").error(
-                "audit_write_failed action=%s failure_type=%s", action, type(error).__name__,
-            )
+        return (
+            "INSERT INTO audit_log VALUES (?,?,?,?,?,?,?)",
+            (uuid4().hex, time.time(), actor, action, target_id, target_email,
+             json.dumps(detail, ensure_ascii=False, sort_keys=True)),
+        )
+
+    def membership_statements(user_id: str, role: str, tenant_ids: list[str]):
+        statements = [("DELETE FROM tenant_members WHERE user_id=?", (user_id,))]
+        if role in ("operator", "read-only"):
+            statements += [
+                ("INSERT INTO tenant_members VALUES (?,?,?)", (tenant_id, user_id, role))
+                for tenant_id in tenant_ids
+            ]
+        return statements
 
     @app.get("/api/audit", dependencies=[Depends(owner)])
     async def list_audit(limit: int = Query(default=100, ge=1, le=500)):
@@ -508,14 +518,15 @@ def create_app(settings=None, *, research_client=None):
         user_id = uuid4().hex
         hashed = await asyncio.to_thread(password_hash, body.password)
         try:
-            await services.store.execute(
-                "INSERT INTO users VALUES (?,?,?,?,?,?)",
-                (user_id, body.name.strip(), email, hashed, body.role, time.time()),
-            )
+            await services.store.batch([
+                ("INSERT INTO users VALUES (?,?,?,?,?,?)",
+                 (user_id, body.name.strip(), email, hashed, body.role, time.time())),
+                *membership_statements(user_id, body.role, tenant_ids),
+                audit_statement(actor, "user.created", user_id, email,
+                                {"role": body.role, "tenant_ids": tenant_ids}),
+            ])
         except sqlite3.IntegrityError:
             raise HTTPException(409, "A user with that email already exists") from None
-        await set_memberships(user_id, body.role, tenant_ids)
-        await audit(actor, "user.created", user_id, email, {"role": body.role, "tenant_ids": tenant_ids})
         return await user_view(user_id)
 
     @app.patch("/api/users/{user_id}")
@@ -527,13 +538,12 @@ def create_app(settings=None, *, research_client=None):
         if current["role"] == "owner":
             raise HTTPException(403, "The owner account cannot be changed here")
         before = await user_view(user_id)
-        role = body.role or current["role"]
+        role, tenant_ids = before["role"], before["tenant_ids"]
+        statements = []
         if body.tenant_ids is not None or body.role:
-            existing = [m["tenant_id"] for m in await services.store.rows(
-                "SELECT tenant_id FROM tenant_members WHERE user_id=?", (user_id,),
-            )]
+            role = body.role or current["role"]
             tenant_ids = await valid_member_tenants(
-                body.tenant_ids if body.tenant_ids is not None else existing,
+                body.tenant_ids if body.tenant_ids is not None else before["tenant_ids"],
             )
             if role in ("operator", "read-only") and not tenant_ids:
                 raise HTTPException(422, "Operators and read-only members need at least one tenant")
@@ -541,20 +551,24 @@ def create_app(settings=None, *, research_client=None):
                 if body.tenant_ids:
                     raise HTTPException(422, "Administrators have access to every tenant; omit tenant_ids")
                 tenant_ids = []
-            await services.store.execute("UPDATE users SET role=? WHERE id=?", (role, user_id))
-            await set_memberships(user_id, role, tenant_ids)
+            statements += [("UPDATE users SET role=? WHERE id=?", (role, user_id)),
+                           *membership_statements(user_id, role, tenant_ids)]
+        if (role, tenant_ids) != (before["role"], before["tenant_ids"]):
+            statements.append(audit_statement(actor, "user.access_changed", user_id, current["email"], {
+                "role": [before["role"], role],
+                "tenant_ids": [before["tenant_ids"], tenant_ids],
+            }))
         if body.password:
             hashed = await asyncio.to_thread(password_hash, body.password)
-            await services.store.execute("UPDATE users SET password_hash=? WHERE id=?", (hashed, user_id))
-            await services.store.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
-            await audit(actor, "user.password_reset", user_id, current["email"], {"sessions_revoked": True})
-        after = await user_view(user_id)
-        if (after["role"], after["tenant_ids"]) != (before["role"], before["tenant_ids"]):
-            await audit(actor, "user.access_changed", user_id, current["email"], {
-                "role": [before["role"], after["role"]],
-                "tenant_ids": [before["tenant_ids"], after["tenant_ids"]],
-            })
-        return after
+            statements += [
+                ("UPDATE users SET password_hash=? WHERE id=?", (hashed, user_id)),
+                ("DELETE FROM sessions WHERE user_id=?", (user_id,)),
+                audit_statement(actor, "user.password_reset", user_id, current["email"],
+                                {"sessions_revoked": True}),
+            ]
+        if statements:
+            await services.store.batch(statements)
+        return await user_view(user_id)
 
     @app.delete("/api/users/{user_id}", status_code=204)
     async def delete_user(user_id: str, actor: str = Depends(owner)):
@@ -564,10 +578,12 @@ def create_app(settings=None, *, research_client=None):
             raise HTTPException(404, "User not found")
         if current["role"] == "owner":
             raise HTTPException(403, "The owner account cannot be deleted")
-        await services.store.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
-        await services.store.execute("DELETE FROM tenant_members WHERE user_id=?", (user_id,))
-        await services.store.execute("DELETE FROM users WHERE id=?", (user_id,))
-        await audit(actor, "user.deleted", user_id, current["email"], {"role": current["role"]})
+        await services.store.batch([
+            ("DELETE FROM sessions WHERE user_id=?", (user_id,)),
+            ("DELETE FROM tenant_members WHERE user_id=?", (user_id,)),
+            ("DELETE FROM users WHERE id=?", (user_id,)),
+            audit_statement(actor, "user.deleted", user_id, current["email"], {"role": current["role"]}),
+        ])
         return Response(status_code=204)
 
     @app.get("/healthz")
@@ -652,14 +668,19 @@ def create_app(settings=None, *, research_client=None):
             )
         return await services.store.rows("SELECT id,name,created FROM tenants WHERE id=?", (who,))
 
-    @app.post("/api/tenants", status_code=201, dependencies=[Depends(admin)])
-    async def create_tenant(body: TenantInput):
+    @app.post("/api/tenants", status_code=201)
+    async def create_tenant(body: TenantInput, actor: str = Depends(admin_actor)):
         limit_api("tenant_create", "admin", 30)
         if {s.casefold().strip() for s in body.backchannels} & {
             s.casefold().strip() for s in body.confirmation_phrases
         }:
             raise HTTPException(422, "Confirmation phrases must differ from backchannels")
-        return await services.store.create_tenant(body.model_dump())
+        return await services.store.create_tenant(
+            body.model_dump(),
+            extra=lambda tenant_id: [audit_statement(
+                actor, "tenant.created", tenant_id, "", {"name": body.name},
+            )],
+        )
 
     @app.get("/api/tenants/{tenant_id}")
     async def tenant(tenant=Depends(tenant_access)):
@@ -939,10 +960,13 @@ def create_app(settings=None, *, research_client=None):
         )
 
     @app.get("/api/tenants/{tenant_id}/tools")
-    async def tools(tenant=Depends(tenant_access)):
+    async def tools(tenant=Depends(tenant_access), who=Depends(identity)):
         reserved = services.tool_registry.reserved_names()
         remote = [item for item in await services.actions.tools(tenant["id"])
                   if item["name"] not in reserved]
+        if role_rank[await tenant_role(tenant["id"], who) or "read-only"] < role_rank["admin"]:
+            # Endpoint URLs and the name of the secret env var are configuration, not call data.
+            remote = [{k: v for k, v in item.items() if k not in ("url", "auth_env")} for item in remote]
         local = [{**item.llm_schema(), "transport": "local"}
                  for item in services.tool_registry.local_definitions()]
         return [*remote, *local]

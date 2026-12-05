@@ -135,18 +135,32 @@ class Store:
             await self.db.commit()
             return cursor.rowcount
 
-    async def create_tenant(self, config: dict):
+    async def batch(self, statements):
+        """Run several statements as one atomic unit: all commit together or none do."""
+        async with self.lock:
+            try:
+                for sql, args in statements:
+                    await self.db.execute(sql, args)
+                await self.db.commit()
+            except BaseException:
+                await self.db.rollback()
+                raise
+
+    async def create_tenant(self, config: dict, extra=lambda tenant_id: ()):
         tenant_id, token = uuid4().hex, secrets.token_urlsafe(32)
-        await self.execute(
-            "INSERT INTO tenants VALUES (?,?,?,?,0,?)",
+        await self.batch([
             (
-                tenant_id,
-                config["name"],
-                token_hash(token),
-                json.dumps(config, ensure_ascii=False),
-                time.time(),
+                "INSERT INTO tenants VALUES (?,?,?,?,0,?)",
+                (
+                    tenant_id,
+                    config["name"],
+                    token_hash(token),
+                    json.dumps(config, ensure_ascii=False),
+                    time.time(),
+                ),
             ),
-        )
+            *extra(tenant_id),
+        ])
         return {"id": tenant_id, "name": config["name"], "api_token": token}
 
     async def tenant(self, tenant_id):

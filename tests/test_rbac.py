@@ -358,3 +358,34 @@ def test_event_stream_ends_when_the_session_is_revoked(tmp_path):
         reader.join(timeout=15)
         assert not reader.is_alive(), "event stream stayed open after the session was revoked"
         assert result["status"] == 200
+
+
+def test_tool_endpoints_and_secrets_are_hidden_below_admin(client, org):
+    import json
+    import sqlite3
+
+    config = {
+        "name": "crm_lookup", "description": "Look up a customer", "kind": "read",
+        "url": "https://internal.example.com/secret-path", "parameters": {"type": "object"},
+        "auth_env": "OMNI_TOOL_CRM_KEY", "confirmation_template": "",
+    }
+    connection = sqlite3.connect(client.app.state.services.store.path)
+    connection.execute("INSERT INTO tools VALUES (?,?,?)", (org["a"]["id"], "crm_lookup", json.dumps(config)))
+    connection.commit()
+    connection.close()
+    path = f"/api/tenants/{org['a']['id']}/tools"
+
+    def crm(response):
+        return next(t for t in response.json() if t["name"] == "crm_lookup")
+
+    for email in ("operator@example.com", "readonly@example.com"):
+        sign_in(client, email)
+        response = client.get(path)
+        assert response.status_code == 200
+        assert "secret-path" not in response.text and "OMNI_TOOL_CRM_KEY" not in response.text
+        assert crm(response)["description"] == "Look up a customer"  # name/description stay visible
+    sign_in(client, "admin@example.com")
+    assert crm(client.get(path))["url"] == config["url"]
+    client.cookies.clear()
+    tenant_token = {"Authorization": f"Bearer {org['a']['api_token']}"}
+    assert crm(client.get(path, headers=tenant_token))["auth_env"] == "OMNI_TOOL_CRM_KEY"

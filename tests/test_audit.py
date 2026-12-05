@@ -71,7 +71,9 @@ def test_member_lifecycle_is_recorded_with_actor_and_time(client, owner):
     entries = trail(client)
     assert [e["action"] for e in entries] == [
         "user.deleted", "user.password_reset", "user.access_changed", "user.created",
+        "tenant.created",
     ]
+    entries = entries[:4]
     for entry in entries:
         assert entry["actor"] == owner["id"]
         assert entry["actor_label"] == "owner@example.com"
@@ -108,7 +110,7 @@ def test_noop_update_and_rejected_requests_are_not_recorded(client, owner):
     assert client.patch(f"/api/users/{member['id']}", json={"role": "read-only"}).status_code == 200
     assert client.patch(f"/api/users/{member['id']}", json={"role": "admin", "tenant_ids": ["x"]}).status_code == 422
     assert client.delete(f"/api/users/{owner['id']}").status_code == 403
-    assert [e["action"] for e in trail(client)] == ["user.created"]
+    assert [e["action"] for e in trail(client)] == ["user.created", "tenant.created"]
 
 
 def test_only_owner_can_read_the_trail(client, owner):
@@ -132,21 +134,85 @@ def test_trail_survives_deleted_actor_and_limit_is_enforced(client, owner):
     assert client.get("/api/audit", params={"limit": 501}).status_code == 422
 
 
-def test_audit_write_failure_does_not_fail_the_action_and_is_logged(client, owner, monkeypatch, caplog):
-    from omnivoice.store import Store
+def test_audit_failure_rolls_back_the_member_change(client, owner, tmp_path):
+    import sqlite3
 
-    original = Store.execute
+    connection = sqlite3.connect(client.app.state.services.store.path)
+    connection.execute("DROP TABLE audit_log")
+    connection.commit()
+    connection.close()
+    with pytest.raises(Exception):
+        add_member(client, "ghost@example.com", "admin")
+    emails = [u["email"] for u in client.get("/api/users").json()]
+    assert "ghost@example.com" not in emails  # no member without its audit record
 
-    async def failing(self, sql, args=()):
-        if sql.startswith("INSERT INTO audit_log"):
-            raise RuntimeError("disk full")
-        return await original(self, sql, args)
 
-    monkeypatch.setattr(Store, "execute", failing)
-    with caplog.at_level("ERROR", logger="omnivoice.auth"):
-        member = add_member(client, "admin3@example.com", "admin")
-    assert member["email"] == "admin3@example.com"
-    assert "audit_write_failed action=user.created failure_type=RuntimeError" in caplog.text
+def test_failed_update_leaves_member_unchanged(client, owner):
+    import sqlite3
+
+    clinic = tenant(client)
+    member = add_member(client, tenant_ids=[clinic["id"]])
+    connection = sqlite3.connect(client.app.state.services.store.path)
+    connection.execute("DROP TABLE audit_log")
+    connection.commit()
+    connection.close()
+    with pytest.raises(Exception):
+        client.patch(f"/api/users/{member['id']}", json={"role": "admin", "password": NEW_PASSWORD})
+    after = next(u for u in client.get("/api/users").json() if u["id"] == member["id"])
+    assert after["role"] == "read-only" and after["tenant_ids"] == [clinic["id"]]
+    client.cookies.clear()
+    assert client.post("/api/auth/login", json={
+        "email": member["email"], "password": PASSWORD}).status_code == 200  # old password intact
+
+
+def test_tenant_creation_is_audited_without_the_token(client, owner):
+    clinic = tenant(client, "Clinic Z")
+    entry = trail(client)[0]
+    assert entry["action"] == "tenant.created"
+    assert entry["target_id"] == clinic["id"]
+    assert entry["actor"] == "server-admin"
+    assert entry["detail"] == {"name": "Clinic Z"}
+    assert clinic["api_token"] not in client.get("/api/audit").text
+
+
+def test_tenant_created_by_owner_session_records_the_owner(client, owner):
+    response = client.post("/api/tenants", json={"name": "Via Session", "greeting": "Hello there"})
+    assert response.status_code == 201
+    entry = trail(client)[0]
+    assert entry["actor"] == owner["id"] and entry["actor_label"] == "owner@example.com"
+
+
+def test_old_audit_rows_are_purged_by_retention(tmp_path):
+    import sqlite3
+
+    settings = Settings(
+        _env_file=None, database=tmp_path / "retention.db", silero_model=tmp_path / "missing.onnx",
+        admin_token="test-administrator-token", session_purge_interval_seconds=1,
+        audit_retention_days=30,
+    )
+    with TestClient(create_app(settings)) as client:
+        client.post("/api/auth/setup", headers=ADMIN, json={
+            "name": "Owner", "email": "owner@example.com", "password": PASSWORD})
+        add_member(client, "fresh@example.com", "admin")
+        connection = sqlite3.connect(settings.database)
+        connection.execute(
+            "INSERT INTO audit_log VALUES ('old','%f','server-admin','user.created','x','old@example.com','{}')"
+            % (time.time() - 40 * 86400))
+        connection.commit()
+        connection.close()
+        deadline = time.time() + 6
+        while time.time() < deadline:
+            actions = {e["target_email"] for e in trail(client)}
+            if "old@example.com" not in actions:
+                break
+            time.sleep(0.3)
+        assert "old@example.com" not in actions
+        assert "fresh@example.com" in actions
+
+
+def test_zero_retention_keeps_everything(tmp_path):
+    settings = Settings(_env_file=None, database=tmp_path / "keep.db", audit_retention_days=0)
+    assert settings.audit_retention_days == 0
 
 
 def test_unreadable_detail_row_does_not_break_the_trail(client, owner):

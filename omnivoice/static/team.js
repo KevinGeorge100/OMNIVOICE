@@ -7,7 +7,8 @@ const auditLabels = {
   "user.created": "Added member",
   "user.access_changed": "Changed role or access",
   "user.password_reset": "Reset password",
-  "user.deleted": "Removed member"
+  "user.deleted": "Removed member",
+  "tenant.created": "Created enterprise"
 };
 
 const memberRoles = [
@@ -53,11 +54,11 @@ function renderAudit() {
   const list = $("audit-list");
   if (!list) return;
   list.innerHTML = auditEntries.length
-    ? table(["When", "By", "Action", "Member"], auditEntries.map(entry => `<tr>
+    ? table(["When", "By", "Action", "Subject"], auditEntries.map(entry => `<tr>
         <td>${esc(new Date(entry.at * 1000).toLocaleString())}</td>
         <td>${esc(entry.actor_label)}</td>
         <td>${esc(auditLabels[entry.action] || entry.action)}</td>
-        <td>${esc(entry.target_email)}</td>
+        <td>${esc(entry.target_email || entry.detail.name || entry.target_id)}</td>
       </tr>`))
     : empty("No activity yet", "Member changes will be listed here.");
 }
