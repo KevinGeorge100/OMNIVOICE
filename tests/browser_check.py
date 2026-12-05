@@ -68,6 +68,7 @@ def main():
                     page.get_by_label("API token", exact=True).fill("isolated-browser-test-token")
                     page.locator("#submit-modal").click()
                     page.get_by_role("button", name="Disconnect", exact=True).wait_for()
+                    assert not page.locator("#change-password-button").is_visible()  # API tokens have no account password
                     page.get_by_role("button", name="New enterprise").click()
                     page.get_by_label("Enterprise name").fill("Browser QA — synthetic only")
                     page.get_by_label("Opening greeting").fill("This is an isolated browser test.")

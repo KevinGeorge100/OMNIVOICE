@@ -143,3 +143,32 @@ def test_audit_failure_rolls_the_change_back(client, owner):
     with pytest.raises(Exception):
         change(client)
     assert login(client, password=PASSWORD).status_code == 200
+
+
+def test_non_ascii_passwords_are_supported(client, owner):
+    unicode_password = "pässwörd-über-123"
+    assert change(client, new=unicode_password).status_code == 200
+    assert login(client, password=unicode_password).status_code == 200
+    assert change(client, current=unicode_password, new=unicode_password).status_code == 422
+
+
+def test_account_removed_mid_request_gets_401_not_500(client, owner, monkeypatch):
+    from omnivoice.store import Store
+
+    tenant = client.post("/api/tenants", headers=ADMIN, json={"name": "Clinic", "greeting": "Hello there"}).json()
+    client.post("/api/users", json={
+        "name": "Viewer", "email": "viewer@example.com", "password": PASSWORD,
+        "role": "read-only", "tenant_ids": [tenant["id"]],
+    })
+    viewer = next(u for u in client.get("/api/users").json() if u["email"] == "viewer@example.com")
+    login(client, "viewer@example.com")
+    original = Store.batch
+
+    async def deleted_first(self, statements, must_change=None):
+        await self.execute("DELETE FROM sessions WHERE user_id=?", (viewer["id"],))
+        await self.execute("DELETE FROM tenant_members WHERE user_id=?", (viewer["id"],))
+        await self.execute("DELETE FROM users WHERE id=?", (viewer["id"],))
+        return await original(self, statements, must_change)
+
+    monkeypatch.setattr(Store, "batch", deleted_first)
+    assert change(client).status_code == 401

@@ -456,15 +456,18 @@ def create_app(settings=None, *, research_client=None):
             password_matches, body.current_password, row["password_hash"],
         ):
             raise HTTPException(403, "Current password is incorrect")
-        if secrets.compare_digest(body.current_password, body.new_password):
+        if body.current_password == body.new_password:  # not compare_digest: it rejects non-ASCII str
             raise HTTPException(422, "Choose a password different from the current one")
         hashed = await asyncio.to_thread(password_hash, body.new_password)
-        await services.store.batch([
-            ("UPDATE users SET password_hash=? WHERE id=?", (hashed, user_id)),
-            ("DELETE FROM sessions WHERE user_id=? AND token_hash<>?", (user_id, token_hash(cookie))),
-            audit_statement(user_id, "user.password_changed", user_id, row["email"],
-                            {"other_sessions_revoked": True}),
-        ], must_change=0)
+        try:
+            await services.store.batch([
+                ("UPDATE users SET password_hash=? WHERE id=?", (hashed, user_id)),
+                ("DELETE FROM sessions WHERE user_id=? AND token_hash<>?", (user_id, token_hash(cookie))),
+                audit_statement(user_id, "user.password_changed", user_id, row["email"],
+                                {"other_sessions_revoked": True}),
+            ], must_change=0)
+        except LookupError:  # the account was removed while this request was in flight
+            raise HTTPException(401, "Sign in required") from None
         return {"changed": True}
 
     @app.post("/api/auth/logout")
