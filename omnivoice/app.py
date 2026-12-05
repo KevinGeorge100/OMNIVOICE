@@ -567,7 +567,12 @@ def create_app(settings=None, *, research_client=None):
                                 {"sessions_revoked": True}),
             ]
         if statements:
-            await services.store.batch(statements)
+            try:
+                await services.store.batch(
+                    [("UPDATE users SET name=name WHERE id=?", (user_id,)), *statements], must_change=0,
+                )
+            except LookupError:
+                raise HTTPException(404, "User not found") from None
         return await user_view(user_id)
 
     @app.delete("/api/users/{user_id}", status_code=204)
@@ -578,12 +583,15 @@ def create_app(settings=None, *, research_client=None):
             raise HTTPException(404, "User not found")
         if current["role"] == "owner":
             raise HTTPException(403, "The owner account cannot be deleted")
-        await services.store.batch([
-            ("DELETE FROM sessions WHERE user_id=?", (user_id,)),
-            ("DELETE FROM tenant_members WHERE user_id=?", (user_id,)),
-            ("DELETE FROM users WHERE id=?", (user_id,)),
-            audit_statement(actor, "user.deleted", user_id, current["email"], {"role": current["role"]}),
-        ])
+        try:
+            await services.store.batch([
+                ("DELETE FROM sessions WHERE user_id=?", (user_id,)),
+                ("DELETE FROM tenant_members WHERE user_id=?", (user_id,)),
+                ("DELETE FROM users WHERE id=?", (user_id,)),
+                audit_statement(actor, "user.deleted", user_id, current["email"], {"role": current["role"]}),
+            ], must_change=2)
+        except LookupError:
+            raise HTTPException(404, "User not found") from None
         return Response(status_code=204)
 
     @app.get("/healthz")

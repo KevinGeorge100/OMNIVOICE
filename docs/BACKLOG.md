@@ -67,7 +67,7 @@ Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` 
 | **OV-043** | Reconcile docs: PROJECT_STATUS, DEPLOYMENT (Vobiz), PRD scope vs Phase 2 | Docs | P1 | Planned | OV-036 |
 | **OV-046** | Admin audit trail: persist who created/changed/deleted users, role changes and password resets (narrows OV-019) | Feature | P1 | **Done** (branch `task/OV-046-admin-audit-trail`: `audit_log` table, owner-only `GET /api/audit`, Recent activity on the Team page, `tests/test_audit.py`) | OV-038 |
 | **OV-047** | Console: Team panel (owner member management), role-aware UI hiding write controls for read-only/operator, browser check for member sign-in | Feature | P1 | **Done** (merged to `main`, CI 47381782893: `static/team.js`, role-aware controls, `tests/browser_team_check.py` in gate 4) | OV-038 |
-| **OV-048** | Auth hardening follow-ups: make user update/delete transactional and write the audit row in the same transaction (OV-046 review: audit write is best-effort today); decide audit retention (deleted users' emails are kept); audit tenant/token creation; redact connector URL/`auth_env` from `GET /tools` below admin role | TechDebt | P2 | Planned | OV-038 |
+| **OV-048** | Auth hardening: member create/update/delete and tenant creation commit atomically with their audit row (`Store.batch`); `GET /tools` hides endpoint URL and `auth_env` below admin; audit retention (`OMNI_AUDIT_RETENTION_DAYS`, default 365, 0 = keep) | TechDebt | P2 | **Done** (branch `task/OV-048-auth-hardening`; owner to confirm the 365-day retention default; token rotation and tool registration are not audited) | OV-038 |
 
 ## Detailed Backlog Items
 

@@ -135,12 +135,18 @@ class Store:
             await self.db.commit()
             return cursor.rowcount
 
-    async def batch(self, statements):
-        """Run several statements as one atomic unit: all commit together or none do."""
+    async def batch(self, statements, must_change=None):
+        """Run several statements as one atomic unit: all commit together or none do.
+
+        `must_change` is the index of a statement that has to affect a row (the target still
+        exists); otherwise the batch is rolled back and LookupError is raised.
+        """
         async with self.lock:
             try:
-                for sql, args in statements:
-                    await self.db.execute(sql, args)
+                for index, (sql, args) in enumerate(statements):
+                    cursor = await self.db.execute(sql, args)
+                    if index == must_change and cursor.rowcount < 1:
+                        raise LookupError("target no longer exists")
                 await self.db.commit()
             except BaseException:
                 await self.db.rollback()

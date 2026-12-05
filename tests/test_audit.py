@@ -210,9 +210,44 @@ def test_old_audit_rows_are_purged_by_retention(tmp_path):
         assert "fresh@example.com" in actions
 
 
-def test_zero_retention_keeps_everything(tmp_path):
-    settings = Settings(_env_file=None, database=tmp_path / "keep.db", audit_retention_days=0)
-    assert settings.audit_retention_days == 0
+def test_zero_retention_keeps_old_rows(tmp_path):
+    import sqlite3
+
+    settings = Settings(
+        _env_file=None, database=tmp_path / "keep.db", silero_model=tmp_path / "missing.onnx",
+        admin_token="test-administrator-token", session_purge_interval_seconds=1,
+        audit_retention_days=0,
+    )
+    with TestClient(create_app(settings)) as client:
+        client.post("/api/auth/setup", headers=ADMIN, json={
+            "name": "Owner", "email": "owner@example.com", "password": PASSWORD})
+        connection = sqlite3.connect(settings.database)
+        connection.execute(
+            "INSERT INTO audit_log VALUES ('old','%f','server-admin','user.created','x','old@example.com','{}')"
+            % (time.time() - 4000 * 86400))
+        connection.commit()
+        connection.close()
+        time.sleep(3.5)  # several purge cycles
+        assert "old@example.com" in {e["target_email"] for e in trail(client)}
+
+
+def test_concurrent_delete_of_the_same_member_is_audited_once(client, owner):
+    import threading
+
+    member = add_member(client, "dup@example.com", "admin")
+    codes = []
+
+    def remove():
+        codes.append(client.delete(f"/api/users/{member['id']}").status_code)
+
+    threads = [threading.Thread(target=remove) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(codes) == [204, 404]
+    deleted = [e for e in trail(client) if e["action"] == "user.deleted"]
+    assert len(deleted) == 1
 
 
 def test_unreadable_detail_row_does_not_break_the_trail(client, owner):

@@ -9,7 +9,7 @@ Process: `ENGINEERING_PROCESS.md`. One section per iteration, newest first. Stat
 |---|---|---|---|
 | OV-047 | Console Team panel and role-aware UI | Owner can list/add/edit/remove members in the console; read-only/operator controls hidden; `tests/browser_team_check.py` in the release gate | Done (merged, CI 47381782893) |
 | OV-046 | Admin audit trail | User create/update/delete/password-reset recorded with actor and time; visible to the owner | Done on branch (awaiting merge) |
-| OV-048 | Auth hardening follow-ups | Transactional user update/delete; connector config redacted below admin | Planned |
+| OV-048 | Auth hardening follow-ups | Transactional user update/delete; connector config redacted below admin; audit retention | Done on branch (awaiting merge) |
 
 Dependencies: none external. Risks: console JS has no unit tests; the browser check is the only guard, so keep it in gate 4.
 
