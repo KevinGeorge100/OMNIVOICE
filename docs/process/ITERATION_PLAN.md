@@ -2,24 +2,37 @@
 
 Process: `ENGINEERING_PROCESS.md`. One section per iteration, newest first. Statuses: Planned / In Progress / Blocked / Done.
 
-## Iteration 3 — started 2026-12-03 (proposed by Claude; owner said to proceed with Phase 2)
+## Iteration 4 — proposed 2026-12-05 (needs owner confirmation of scope)
+**Goal:** bring the docs and handoff back in line with the merged state, close the account-security gaps found in review, and clear the branch backlog, so the remaining Phase 2 work (OV-039 Railway, OV-040 live call) starts from a clean base.
+
+| Item | Title | Acceptance criteria (summary) | Status |
+|---|---|---|---|
+| OV-050 | Self-service password change | A signed-in member can change their own password (current password required); other sessions revoked; audited; console control; tests | Planned |
+| OV-051 | Audit coverage for admin configuration | Tool registration, line add, knowledge delete and token events recorded with actor; shown in Recent activity | Planned |
+| OV-043 | Reconcile docs | PROJECT_STATUS, DEPLOYMENT (Vobiz) and PRD scope match Phase 2; handoff docs 00-10 refreshed to the post-OV-048 state | Planned |
+| OV-042 | Branch and worktree consolidation | Owner decides merge/abandon for each stale branch and worktree; nothing deleted without approval | Blocked on owner decisions |
+
+Not in this iteration (blocked on the owner): OV-039 Railway productionisation (account and plan), OV-040 real-phone acceptance (owner present, provider quota), and the open decisions in `docs/PHASE2_PRODUCT_CONTRACT.md` (language matrix, deploy target, appointment model, outbound dialing).
+
+---
+## Iteration 3 — closed 2026-12-05
 **Goal:** make role-based access usable from the console and close the OV-038 review follow-ups.
 
 | Item | Title | Acceptance criteria (summary) | Status |
 |---|---|---|---|
 | OV-047 | Console Team panel and role-aware UI | Owner can list/add/edit/remove members in the console; read-only/operator controls hidden; `tests/browser_team_check.py` in the release gate | Done (merged, CI 47381782893) |
-| OV-046 | Admin audit trail | User create/update/delete/password-reset recorded with actor and time; visible to the owner | Done on branch (awaiting merge) |
-| OV-048 | Auth hardening follow-ups | Transactional user update/delete; connector config redacted below admin; audit retention | Done on branch (awaiting merge) |
+| OV-046 | Admin audit trail | User create/update/delete/password-reset recorded with actor and time; visible to the owner | Done (merged, CI 47387180038) |
+| OV-048 | Auth hardening follow-ups | Atomic user changes with audit row; tool endpoint URL and `auth_env` hidden below admin; audit retention | Done (merged, CI 47477536639) |
 
-Dependencies: none external. Risks: console JS has no unit tests; the browser check is the only guard, so keep it in gate 4.
+Dependencies: none external. Risks: console JS has no unit tests; the browser check is the only guard, so it stays in gate 4.
 
 ### Demo
-_(to fill at end of iteration; name the evidence class)_
+Evidence class: automated tests and a local browser check only (scripted/deterministic; no carrier, provider or real call). `main` CI green after each merge (last run 47477536639). Release gate 6/6 with 395 tests (380 at the start of the iteration). The owner signs in, opens Team, adds a read-only member for one enterprise, and that member then sees a restricted console (no Team, no admin controls, one enterprise); promoting to operator or admin changes the console on next sign-in, and removing the member blocks sign-in (`tests/browser_team_check.py`, 7 checks). Every member change and enterprise creation lands in the audit trail with actor and time, readable only by the owner (`tests/test_audit.py`). Not demonstrated: any real call, carrier or provider behaviour.
 
 ### Retro
-- What went well:
-- What slowed us:
-- One change for next iteration:
+- What went well: each item went branch, tests first, gate, independent review, docs, owner-approved merge, and CI confirmation. The independent reviews caught real defects before merge: role-gated controls missed in a second renderer (`operations.js`), a Team fetch that could blank the console, an audit write that was not atomic with its change, and a delete race that wrote duplicate audit rows.
+- What slowed us: instructions had to be repeated for the Windows Command Prompt versus PowerShell differences (`;` chaining); console JS is only guarded by one browser check; two renderers exist for the same tables.
+- One change for next iteration: give the owner merge steps as separate single commands from the start, and consolidate the duplicated knowledge/lines renderers so role gating lives in one place.
 
 ---
 ## Iteration 2 — closed 2026-12-03

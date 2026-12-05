@@ -68,6 +68,9 @@ Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` 
 | **OV-046** | Admin audit trail: persist who created/changed/deleted users, role changes and password resets (narrows OV-019) | Feature | P1 | **Done** (branch `task/OV-046-admin-audit-trail`: `audit_log` table, owner-only `GET /api/audit`, Recent activity on the Team page, `tests/test_audit.py`) | OV-038 |
 | **OV-047** | Console: Team panel (owner member management), role-aware UI hiding write controls for read-only/operator, browser check for member sign-in | Feature | P1 | **Done** (merged to `main`, CI 47381782893: `static/team.js`, role-aware controls, `tests/browser_team_check.py` in gate 4) | OV-038 |
 | **OV-048** | Auth hardening: member create/update/delete and tenant creation commit atomically with their audit row (`Store.batch`); `GET /tools` hides endpoint URL and `auth_env` below admin; audit retention (`OMNI_AUDIT_RETENTION_DAYS`, default 365, 0 = keep) | TechDebt | P2 | **Done** (branch `task/OV-048-auth-hardening`; owner to confirm the 365-day retention default; token rotation and tool registration are not audited) | OV-038 |
+| **OV-049** | Close Iteration 3 (demo, retro) and open Iteration 4 | Process | P1 | **Done** (branch `task/OV-049-iteration-3-close`) | OV-048 |
+| **OV-050** | Self-service password change (current password required, revoke other sessions, audited, console control) | Feature | P1 | Planned | OV-038 |
+| **OV-051** | Audit coverage for admin configuration: tool registration, line add, knowledge delete, token events | Feature | P2 | Planned | OV-046 |
 
 ## Detailed Backlog Items
 
