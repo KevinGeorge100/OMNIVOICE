@@ -888,12 +888,23 @@ def create_app(settings=None, *, research_client=None):
         }
 
     @app.get("/api/tenants/{tenant_id}/lines/{line_id}/connection")
-    async def connection(line_id: str, tenant=Depends(tenant_manager)):
+    async def connection(line_id: str, tenant=Depends(tenant_manager), actor: str = Depends(acting)):
         line = await services.store.one(
             "SELECT * FROM lines WHERE id=? AND tenant_id=?", (line_id, tenant["id"])
         )
         if not line:
             raise HTTPException(404, "Line not found")
+        config = line_connection(line, tenant)
+        if line["provider"] != "twilio":  # Twilio's URL carries no secret; the others do
+            # The secret leaves the server only after its viewing is on record.
+            await services.store.batch([audit_statement(
+                actor, "line.connection_viewed", line_id, "",
+                {"tenant_id": tenant["id"], "provider": line["provider"]},
+            )])
+        return config
+
+    def line_connection(line, tenant):
+        line_id = line["id"]
         base = settings.public_base_url.rstrip("/")
         if not base.startswith("https://"):
             raise HTTPException(409, "Set OMNI_PUBLIC_BASE_URL to your public HTTPS origin first")
@@ -1118,7 +1129,7 @@ def create_app(settings=None, *, research_client=None):
         )
         if not line:
             raise HTTPException(404, "Line not found")
-        config = await connection(body.line_id, tenant)
+        config = line_connection(line, tenant)
         if line["provider"] == "exotel":
             if not all(
                 (
@@ -1158,10 +1169,27 @@ def create_app(settings=None, *, research_client=None):
             raise HTTPException(422, "Unsupported carrier")
         # Spend is recorded first: without an audit row the carrier is never called. The callee's
         # number is caller data and is deliberately not stored.
+        correlation_id = uuid4().hex
         await services.store.batch([audit_statement(
-            actor, "call.dial_requested", body.line_id, "",
-            {"tenant_id": tenant["id"], "line_id": body.line_id, "provider": line["provider"]},
+            actor, "call.dial_requested", body.line_id, "", {
+                "tenant_id": tenant["id"], "line_id": body.line_id, "provider": line["provider"],
+                "correlation_id": correlation_id,
+            },
         )])
+
+        async def record_outcome(action: str, **extra):
+            """The outcome row is best effort: losing it must not hide a call already placed."""
+            try:
+                await services.store.batch([audit_statement(
+                    actor, action, body.line_id, "", {
+                        "tenant_id": tenant["id"], "line_id": body.line_id,
+                        "provider": line["provider"], "correlation_id": correlation_id, **extra,
+                    },
+                )])
+            except Exception:
+                logging.getLogger("omnivoice.dial").exception(
+                    "Could not record %s for dial %s", action, correlation_id)
+
         try:
             if line["provider"] == "vobiz":
                 response = await services.http.post(
@@ -1173,11 +1201,15 @@ def create_app(settings=None, *, research_client=None):
             else:
                 response = await services.http.post(url, auth=auth, data=data, timeout=15)
             response.raise_for_status()
-        except httpx.HTTPError:
+        except httpx.HTTPError as error:
+            status = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
+            await record_outcome("call.dial_failed", status=status, error=type(error).__name__)
             raise HTTPException(
-                502, "Carrier request failed or its outcome is uncertain; check carrier logs before retrying"
+                502, "Carrier request failed or its outcome is uncertain; check carrier logs before retrying",
+                headers={"X-Correlation-Id": correlation_id},
             ) from None
-        return {"submitted": True}
+        await record_outcome("call.dial_submitted", status=response.status_code)
+        return {"submitted": True, "correlation_id": correlation_id}
 
     @app.post("/telephony/twilio/{line_id}")
     async def twiml(line_id: str, request: Request):

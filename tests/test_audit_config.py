@@ -181,6 +181,7 @@ def test_outbound_dial_is_audited_before_the_carrier_is_called(client, owner, cl
 
     assert client.post(clinic["base"] + "/dial", json=body).status_code == 200
     entry = latest(client, "call.dial_requested")
+    assert entry["detail"].pop("correlation_id")
     assert entry["detail"] == {"tenant_id": clinic["id"], "line_id": line["id"], "provider": "vobiz"}
     assert entry["actor"] == owner["id"]
     assert "+919000000099" not in client.get("/api/audit").text  # callee numbers are caller data
@@ -193,3 +194,105 @@ def test_outbound_dial_is_audited_before_the_carrier_is_called(client, owner, cl
     with pytest.raises(Exception):
         client.post(clinic["base"] + "/dial", json=body)
     assert post.await_count == calls  # no audit record, no spend
+
+
+def vobiz_line(client, clinic, number="+912200000010"):
+    return client.post(clinic["base"] + "/lines", json={"provider": "vobiz", "number": number}).json()
+
+
+def enable_dialing(client, monkeypatch, response):
+    settings = client.app.state.services.settings
+    settings.enable_outbound = True
+    settings.vobiz_auth_id = SecretStr("MA_SYNTHETIC")
+    settings.vobiz_auth_token = SecretStr("synthetic-token")
+    post = AsyncMock(side_effect=response) if isinstance(response, Exception) else AsyncMock(return_value=response)
+    monkeypatch.setattr(client.app.state.services.http, "post", post)
+    return post
+
+
+def test_viewing_a_carrier_connection_secret_is_audited(client, owner, clinic):
+    line = vobiz_line(client, clinic)
+    response = client.get(clinic["base"] + f"/lines/{line['id']}/connection")
+    assert response.status_code == 200 and "webhook_url" in response.json()
+    entry = latest(client, "line.connection_viewed")
+    assert entry["actor"] == owner["id"] and entry["target_id"] == line["id"]
+    assert entry["detail"] == {"tenant_id": clinic["id"], "provider": "vobiz"}
+    raw = client.get("/api/audit").text
+    assert response.json()["webhook_url"] not in raw  # the audit row never holds the secret URL
+
+
+def test_connection_view_without_secret_or_with_errors_is_not_audited(client, owner, clinic):
+    twilio = client.post(clinic["base"] + "/lines", json={"provider": "twilio", "number": "+912200000011"}).json()
+    assert client.get(clinic["base"] + f"/lines/{twilio['id']}/connection").status_code == 200
+    assert client.get(clinic["base"] + "/lines/nope/connection").status_code == 404
+    assert all(e["action"] != "line.connection_viewed" for e in trail(client))
+
+
+def test_secret_is_not_returned_when_the_audit_write_fails(client, owner, clinic):
+    line = vobiz_line(client, clinic)
+    connection = sqlite3.connect(client.app.state.services.store.path)
+    connection.execute("DROP TABLE audit_log")
+    connection.commit()
+    connection.close()
+    with pytest.raises(Exception):
+        client.get(clinic["base"] + f"/lines/{line['id']}/connection")
+
+
+def test_dial_outcome_is_recorded_with_a_correlation_id(client, owner, clinic, monkeypatch):
+    line = vobiz_line(client, clinic)
+    ok = httpx.Response(200, json={}, request=httpx.Request("POST", "https://api.vobiz.ai"))
+    enable_dialing(client, monkeypatch, ok)
+    body = {"line_id": line["id"], "to": "+919000000099", "consent_confirmed": True}
+    response = client.post(clinic["base"] + "/dial", json=body)
+    assert response.status_code == 200
+    correlation = response.json()["correlation_id"]
+    requested, submitted = latest(client, "call.dial_requested"), latest(client, "call.dial_submitted")
+    assert requested["detail"]["correlation_id"] == correlation == submitted["detail"]["correlation_id"]
+    assert submitted["detail"]["status"] == 200 and submitted["actor"] == owner["id"]
+    assert all(e["action"] != "line.connection_viewed" for e in trail(client))  # dialing is not a secret view
+    assert "+919000000099" not in client.get("/api/audit").text
+
+
+def test_failed_dial_records_the_failure_class_not_the_body(client, owner, clinic, monkeypatch):
+    line = vobiz_line(client, clinic)
+    rejected = httpx.Response(
+        401, text="secret carrier body", request=httpx.Request("POST", "https://api.vobiz.ai"),
+    )
+    enable_dialing(client, monkeypatch, rejected)
+    body = {"line_id": line["id"], "to": "+919000000099", "consent_confirmed": True}
+    response = client.post(clinic["base"] + "/dial", json=body)
+    assert response.status_code == 502
+    correlation = response.headers["x-correlation-id"]
+    failed = latest(client, "call.dial_failed")
+    assert failed["detail"]["correlation_id"] == correlation and failed["detail"]["status"] == 401
+    assert "secret carrier body" not in client.get("/api/audit").text
+
+    enable_dialing(client, monkeypatch, httpx.ConnectTimeout("slow"))
+    assert client.post(clinic["base"] + "/dial", json=body).status_code == 502
+    timed_out = latest(client, "call.dial_failed")
+    assert timed_out["detail"]["status"] is None and timed_out["detail"]["error"] == "ConnectTimeout"
+
+
+def test_losing_the_outcome_record_does_not_hide_a_submitted_call(client, owner, clinic, monkeypatch):
+    from omnivoice.store import Store
+
+    line = vobiz_line(client, clinic)
+    ok = httpx.Response(200, json={}, request=httpx.Request("POST", "https://api.vobiz.ai"))
+    enable_dialing(client, monkeypatch, ok)
+    original = Store.batch
+
+    async def fail_outcome(self, statements, must_change=None):
+        if any("dial_submitted" in str(s) for s in statements):
+            raise sqlite3.OperationalError("disk full")
+        return await original(self, statements, must_change)
+
+    monkeypatch.setattr(Store, "batch", fail_outcome)
+    body = {"line_id": line["id"], "to": "+919000000099", "consent_confirmed": True}
+    response = client.post(clinic["base"] + "/dial", json=body)
+    assert response.status_code == 200 and response.json()["submitted"] is True
+
+
+def test_knowledge_titles_in_the_trail_are_capped(client, owner, clinic):
+    long_question = "Q" * 300 + "?"
+    assert client.post(clinic["base"] + "/faqs", json={"question": long_question[:500], "answer": "A."}).status_code == 201
+    assert len(latest(client, "knowledge.faq_added")["detail"]["title"]) == 120

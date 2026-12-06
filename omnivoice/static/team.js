@@ -16,7 +16,10 @@ const auditLabels = {
   "knowledge.faq_added": "Added FAQ",
   "knowledge.document_added": "Added document",
   "knowledge.deleted": "Removed knowledge item",
-  "call.dial_requested": "Requested outbound call"
+  "line.connection_viewed": "Viewed carrier connection secret",
+  "call.dial_requested": "Requested outbound call",
+  "call.dial_submitted": "Outbound call accepted by carrier",
+  "call.dial_failed": "Outbound call failed or uncertain"
 };
 
 const memberRoles = [

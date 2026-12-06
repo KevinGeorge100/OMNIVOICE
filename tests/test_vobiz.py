@@ -409,7 +409,7 @@ def test_vobiz_outbound_requires_consent_and_uses_official_rest_shape(client, mo
         "line_id": line["id"], "to": "+919000000002", "consent_confirmed": True,
     })
     assert response.status_code == 200
-    assert response.json() == {"submitted": True}
+    assert response.json()["submitted"] is True and response.json()["correlation_id"]
     args, kwargs = post.await_args
     assert args[0] == "https://api.vobiz.ai/api/v1/Account/MA_SYNTHETIC/Call/"
     assert kwargs["json"]["to"] == "+919000000002"
