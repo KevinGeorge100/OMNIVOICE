@@ -2,19 +2,40 @@
 
 Process: `ENGINEERING_PROCESS.md`. One section per iteration, newest first. Statuses: Planned / In Progress / Blocked / Done.
 
-## Iteration 4 — proposed 2026-12-05 (needs owner confirmation of scope)
+## Iteration 5 — proposed 2026-12-06 (needs owner confirmation of scope)
+**Goal:** unblock real-world acceptance: settle the open owner decisions, then deploy (OV-039) and run the real-phone acceptance (OV-040).
+
+| Item | Title | Acceptance criteria (summary) | Status |
+|---|---|---|---|
+| OV-042 | Branch and worktree consolidation | Owner decides merge/keep/abandon for `task/OV-032-cloud-deployment`, `codex/kookoo-carrier-adapter`, `feat/conversation-naturalness`, `codex/brand-logo-preservation`, the stash and two `.codex` worktrees; nothing deleted without approval | Blocked on owner decisions |
+| OV-039 | Railway productionisation | Owner provides account and plan; deployed behind HTTPS with `OMNI_PUBLIC_BASE_URL`, volume for SQLite, secrets set; smoke checks recorded | Blocked on owner |
+| OV-040 | Real-phone acceptance (Vobiz) | Owner present with provider quota; one inbound and one outbound real call recorded as real-PSTN evidence | Blocked on owner |
+
+Needs from the owner before the iteration starts: the decisions in `docs/PHASE2_PRODUCT_CONTRACT.md` (language matrix, deploy target, appointment model, outbound dialing) and the audit retention default.
+
+
+---
+## Iteration 4 — closed 2026-12-06 (OV-042 carried over)
 **Goal:** bring the docs and handoff back in line with the merged state, close the account-security gaps found in review, and clear the branch backlog, so the remaining Phase 2 work (OV-039 Railway, OV-040 live call) starts from a clean base.
 
 | Item | Title | Acceptance criteria (summary) | Status |
 |---|---|---|---|
-| OV-050 | Self-service password change | A signed-in member can change their own password (current password required); other sessions revoked; audited; console control; tests | Done on branch (awaiting merge) |
-| OV-051 | Audit coverage for admin configuration | Tool registration, line add, knowledge add/delete and outbound dial requests recorded with actor; shown in Recent activity | Done on branch (awaiting merge) |
-| OV-043 | Reconcile docs | PROJECT_STATUS, DEPLOYMENT (Vobiz) and PRD scope match Phase 2; handoff docs 00-10 refreshed to the post-OV-051 state | Done on branch (awaiting merge) |
-| OV-052 | Password policy and offline owner reset | Weak passwords refused when set (not at sign-in); owner can recover via `python -m omnivoice.reset_owner` on the server; audited; tests | Done on branch (awaiting merge) |
-| OV-053 | Audit follow-ups | Secret-URL views, dial outcome and correlation id recorded; knowledge-title retention decided and documented; tests | Done on branch (awaiting merge) |
+| OV-050 | Self-service password change | A signed-in member can change their own password (current password required); other sessions revoked; audited; console control; tests | Done (merged, CI 47479559889) |
+| OV-051 | Audit coverage for admin configuration | Tool registration, line add, knowledge add/delete and outbound dial requests recorded with actor; shown in Recent activity | Done (merged, CI 47480531797) |
+| OV-043 | Reconcile docs | PROJECT_STATUS, DEPLOYMENT (Vobiz) and PRD scope match Phase 2; handoff docs 00-10 refreshed to the post-OV-051 state (re-refreshed after OV-053 in OV-054) | Done (merged, CI 47482490082) |
+| OV-052 | Password policy and offline owner reset | Weak passwords refused when set (not at sign-in); owner can recover via `python -m omnivoice.reset_owner` on the server; audited; tests | Done (merged, CI 47526502012) |
+| OV-053 | Audit follow-ups | Secret-URL views, dial outcome and correlation id recorded; knowledge-title retention decided and documented; tests | Done (merged, CI 47626349544) |
 | OV-042 | Branch and worktree consolidation | Owner decides merge/abandon for each stale branch and worktree; nothing deleted without approval | Blocked on owner decisions |
 
-Not in this iteration (blocked on the owner): OV-039 Railway productionisation (account and plan), OV-040 real-phone acceptance (owner present, provider quota), and the open decisions in `docs/PHASE2_PRODUCT_CONTRACT.md` (language matrix, deploy target, appointment model, outbound dialing).
+Dependencies: none external. Risks: console JS is guarded by three browser checks only; OV-042 needs owner decisions that did not arrive this iteration.
+
+### Demo
+Evidence class: automated tests and local browser checks only (scripted/deterministic; no carrier, provider or real call). `main` CI green after each merge (last run 47626349544). Release gate 6/6 with 445 tests (417 at the start of the iteration). Any signed-in member can change their own password (current password required, other sessions signed out); weak passwords (common, repeated, sequential, containing the email) are refused when set; a forgotten owner password is recoverable on the server with `python -m omnivoice.reset_owner`. The owner's Recent activity now also records phone-line registration, tool registration, FAQ/document add and delete, carrier-secret views and outbound dial requests with their outcome and a correlation id. Not demonstrated: any real call, carrier or provider behaviour.
+
+### Retro
+- What went well: owner merge steps were given as separate single commands from the start (the Iteration 3 retro change) and every merge was confirmed against a new CI run id; each item shipped as branch, tests, gate, commit; the gate caught two real regressions (a pinned response shape, browser-check passwords the new policy refused).
+- What slowed us: OV-042 and the Phase 2 product decisions stayed blocked on the owner, so the iteration could not touch OV-039/OV-040; independent reviews were skipped on OV-052, OV-053 and the docs tasks and should be restored; tests for OV-052 and OV-053 were partly written alongside code instead of strictly red-first.
+- One change for next iteration: get the owner's decisions (branch fate, language matrix, deploy target, appointment model, outbound dialing, 365-day retention) at planning time, and run the `/code-review` pass before every merge.
 
 ---
 ## Iteration 3 — closed 2026-12-05

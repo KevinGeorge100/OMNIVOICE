@@ -3,11 +3,11 @@
 ## Current state (2026-12-05, verified)
 | Item | Value |
 |---|---|
-| Branch / HEAD | `main` at `fdc07aa` (OV-051) = `origin/main`; work on `task/OV-XXX` branches |
-| CI | GitHub Actions `ci` green on `main`, run 47480531797 (ruff, `python -m pytest`, landing build) |
-| Release gate | `scripts/verify-dod.ps1` 6/6 on 2026-12-05: 417 passed, ruff clean, landing build, `browser_check.py` + `browser_account_check.py` + `browser_team_check.py` (a local gate run, not CI) |
-| Merged since handoff | OV-035 account auth + bookings, OV-036 Phase 2 contract, OV-037 failure-scenario suite, OV-038 RBAC + CSRF + session purge, OV-041 CI, OV-044 CI hygiene, OV-046 audit trail, OV-047 console Team panel, OV-048 atomic changes/tool redaction/audit retention, OV-050 self-service password change, OV-051 audit of config changes, process docs under `docs/process/` |
-| Still open | OV-039 Railway (blocked on account/plan); OV-040 real-phone acceptance (needs owner and provider quota); OV-042 branch/worktree decisions; OV-043 docs reconciliation (this refresh); OV-052 password policy and owner recovery; OV-053 audit follow-ups; open decisions: language matrix, deploy target, appointment model, outbound dialing |
+| Branch / HEAD | `main` at the OV-053 merge (`3557579`) = `origin/main`; work on `task/OV-XXX` branches |
+| CI | GitHub Actions `ci` green on `main`, run 47626349544 (ruff, `python -m pytest`, landing build) |
+| Release gate | `scripts/verify-dod.ps1` 6/6 on 2026-12-06: 445 passed, ruff clean, landing build, `browser_check.py` + `browser_account_check.py` + `browser_team_check.py` (a local gate run, not CI) |
+| Merged since handoff | OV-035 account auth + bookings, OV-036 Phase 2 contract, OV-037 failure-scenario suite, OV-038 RBAC + CSRF + session purge, OV-041 CI, OV-044 CI hygiene, OV-046 audit trail, OV-047 console Team panel, OV-048 atomic changes/tool redaction/audit retention, OV-050 self-service password change, OV-051 audit of config changes, OV-052 password policy + offline owner reset, OV-053 audit of secret views and dial outcomes, OV-043 docs reconciliation, process docs under `docs/process/` |
+| Still open | OV-039 Railway (blocked on account/plan); OV-040 real-phone acceptance (needs owner and provider quota); OV-042 branch/worktree decisions; OV-054 Iteration 4 close (this refresh); open decisions: language matrix, deploy target, appointment model, outbound dialing |
 | Untracked | `report_assets/` and `docs/handoff/omnivoice-claude-handoff.zip` (do not touch) |
 | Branches | merged `task/OV-046..051` branches still exist locally (deletable once the owner agrees); `codex/*`, `feat/conversation-naturalness`, `task/OV-023/024/032` remain; not in `main` (verified with `merge-base --is-ancestor`): `task/OV-032-cloud-deployment`, `codex/kookoo-carrier-adapter`, `feat/conversation-naturalness`, `codex/brand-logo-preservation`; stash `stash@{0}` and two `.codex` worktrees remain |
 

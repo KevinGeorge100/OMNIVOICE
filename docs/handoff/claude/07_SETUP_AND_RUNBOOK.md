@@ -24,7 +24,9 @@ First console visit shows "Create your operator account" while no user exists (s
 git diff --check
 powershell -ExecutionPolicy Bypass -File .\scripts\verify-dod.ps1   # 6 gates incl. Next.js build
 ```
-Last observed (2026-12-05): `verify-dod.ps1` 6/6 (417 passed, ruff clean, landing build, three browser checks: console, account, team); GitHub CI green on main (run 47480531797).
+Last observed (2026-12-06): `verify-dod.ps1` 6/6 (445 passed, ruff clean, landing build, three browser checks: console, account, team); GitHub CI green on main (run 47626349544).
+
+Forgotten owner password (run on the server, with the app stopped or running): `python -m omnivoice.reset_owner` prompts for a new password twice (policy applies), signs the owner out everywhere and records an `offline-reset` audit row. It never creates a database.
 
 ## Docker / Railway
 `docker build` uses `Dockerfile` (single worker, `/app/data` volume). `docs/DEPLOYMENT.md` lists env contract and Railway/Fly/VPS notes. **No Railway project exists.** `PORT` handling passed a static source audit (see doc 03) but is not yet proven on Railway. Before first deploy verify: Railway public networking uses the injected `PORT`, volume mount at `/app/data`, `OMNI_PUBLIC_BASE_URL`, WSS/SSE through the proxy, `/healthz` and `/readyz`, SQLite backup, rollback plan.

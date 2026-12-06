@@ -1,6 +1,6 @@
 # 00 — READ ME FIRST (OmniVoice → Claude Pro / Claude Code handover)
 
-Prepared: 2026-12-02 by Claude Code (migration-preparation task; no application code was changed). Refreshed 2026-12-05 after OV-035..OV-051 merged (see doc 01 "Current state").
+Prepared: 2026-12-02 by Claude Code (migration-preparation task; no application code was changed). Refreshed 2026-12-06 after OV-035..OV-053 merged (see doc 01 "Current state").
 Everything here was derived from the repository as found on that date. Anything not verified is marked **UNKNOWN**.
 
 ## What OmniVoice is
@@ -17,7 +17,7 @@ A single-worker, asynchronous Python 3.11 (FastAPI/uvicorn) voice application an
 
 ## Five facts to internalise
 1. **Refreshed 2026-12-05.** Account sign-in, bookings, four-tier roles with owner member management (API and console Team page), CSRF checks, session purge, an owner-readable audit trail, self-service password change, GitHub CI and the Meta-style process (`docs/process/`) are **merged to `main` and pushed**. Work happens on short-lived `task/OV-XXX` branches off `main`. `report_assets/` and the handoff ZIP are untracked; preserve them. All of this is scripted/local test evidence, not production or real-call evidence.
-2. `docs/PROJECT_STATUS.md`, `docs/BACKLOG.md` and `docs/process/ITERATION_PLAN.md` are current through OV-051; `docs/PRD.md` and `docs/DEPLOYMENT.md` carry reconciliation notes (OV-043). Check doc 08 for remaining discrepancies.
+2. `docs/PROJECT_STATUS.md`, `docs/BACKLOG.md` and `docs/process/ITERATION_PLAN.md` are current through OV-053; `docs/PRD.md` and `docs/DEPLOYMENT.md` carry reconciliation notes (OV-043). Check doc 08 for remaining discrepancies.
 3. Railway deployment (OV-032) has **never been done**; its prep lives on an unmerged branch (`task/OV-032-cloud-deployment`).
 4. Real-PSTN evidence is thin: 3 historical Exotel calls (OV-005) and **one** controlled Vobiz call (2026-10-26, no business action). Latency numbers are server-side gateway numbers, not mouth-to-ear.
 5. Never describe local-loopback, synthetic or scripted results as real PSTN results.
