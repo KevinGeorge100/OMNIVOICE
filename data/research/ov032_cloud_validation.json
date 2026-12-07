@@ -1,0 +1,39 @@
+{
+  "task": "OV-032",
+  "date_utc": "2026-10-17",
+  "status": "DEFERRED_PENDING_RAILWAY_PLAN",
+  "platform": "Railway",
+  "starting_sha": "3e37f66c542917c346d3f86cc9eeb37920c6e146",
+  "deployment_method": "Dockerfile; not deployed",
+  "blocker": "Railway trial expired; project creation rejected pending account plan activation",
+  "sequence": "final_research_milestone_after_remaining_local_work",
+  "service_created": false,
+  "volume_created": false,
+  "public_url": null,
+  "remote_checks": {
+    "https": "NOT_RUN",
+    "healthz": "NOT_RUN",
+    "readyz": "NOT_RUN",
+    "console": "NOT_RUN",
+    "wss": "NOT_RUN",
+    "non_pstn_session": "NOT_RUN",
+    "provider_voice_turn": "NOT_RUN",
+    "agent_read_tool": "NOT_RUN",
+    "langfuse": "NOT_RUN",
+    "restart": "NOT_RUN",
+    "security": "NOT_RUN",
+    "latency": "NOT_RUN",
+    "pstn": "NOT_RUN"
+  },
+  "local_validation": {
+    "deployment_tests_passed": 1,
+    "focused_tests_passed": 119,
+    "full_pytest_passed": 280,
+    "docker_build": "NOT_RUN_DAEMON_UNAVAILABLE",
+    "ruff": "PASS",
+    "browser_e2e": "PASS_20_OF_20",
+    "release_gate": "PASS_6_OF_6",
+    "git_diff_check": "PASS",
+    "coderabbit": "PASS_NO_FINDINGS_TRACKED_DIFF"
+  }
+}

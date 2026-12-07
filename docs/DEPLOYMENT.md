@@ -4,6 +4,7 @@
 **Task Reference:** OV-027  
 **Status:** Deployment preparation; Railway service and carrier cutover not yet validated
 **Reconciled:** 2026-12-05 (OV-043). The Phase 2 verified carrier path is **Vobiz** (owner decision 2026-12-03; one controlled real inbound call on 2026-10-26, evidence in `docs/research/VOBIZ_PSTN_VALIDATION_TEMPLATE.md`). Section 6A is the Vobiz cutover; sections 6-8 describe the Exotel procedure (historical evidence only; trial credit exhausted). The deploy target (Railway vs Fly.io Mumbai) is still an open decision and nothing has been deployed.
+**Railway blocker (2026-12-07):** the owner has chosen Railway but has no paid plan; project creation was rejected for that reason on 2026-10-17 and nothing has been deployed since. Deployment preparation (`PORT` handling, single worker, `tests/test_deployment.py`) is on `main`; the evidence record is `docs/research/OV-032_CLOUD_DEPLOYMENT.md`. Deploying needs the owner to activate a paid plan and approve the spend (OV-039).
 
 ---
 

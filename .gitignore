@@ -13,6 +13,7 @@ data/research/*
 !data/research/ov030_deterministic_results.json
 !data/research/ov031_voice_rehearsal.json
 !data/research/ov031_live_provider_rehearsal.json
+!data/research/ov032_cloud_validation.json
 models/
 __pycache__/
 *.egg-info/
