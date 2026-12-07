@@ -1,4 +1,5 @@
 import { ArrowRight, ExternalLink } from "lucide-react";
+import Image from "next/image";
 
 const FOOTER_LINKS = {
   Product: [
@@ -76,11 +77,9 @@ export default function Footer() {
             {/* Brand */}
             <div className="col-span-2 md:col-span-1">
               <a href="#" aria-label="OmniVoice home" className="flex items-center gap-2 mb-4 group">
-                <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-xs font-mono font-bold">
-                  ◖◗
-                </div>
-                <span className="font-bold text-sm text-white">
-                  omni<span className="text-emerald-400">voice</span>
+                <Image src="/brand/omnivoice-mark.png" width={32} height={32} alt="" className="h-8 w-8 object-contain transition-transform duration-200 group-hover:scale-105" />
+                <span className="font-extrabold text-sm text-white">
+                  Omni<span className="text-emerald-400">Voice</span>
                 </span>
               </a>
               <p className="text-sm text-white/40 leading-relaxed max-w-[200px]">

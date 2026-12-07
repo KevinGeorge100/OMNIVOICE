@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Image from "next/image";
 import { Sun, Moon, ArrowUpRight, Menu, X, Terminal } from "lucide-react";
 
 const NAV_LINKS = [
@@ -54,11 +55,9 @@ export default function Navbar() {
 
         {/* Brand */}
         <a href="#" aria-label="OmniVoice home" className="flex items-center gap-2.5 shrink-0 group">
-          <div className="w-8 h-8 rounded-lg bg-[var(--accent-subtle)] border border-[var(--accent)]/50 flex items-center justify-center text-[var(--accent)] font-mono font-bold text-sm tracking-tighter group-hover:bg-[var(--accent)] group-hover:text-white transition-all duration-200">
-            ◖◗
-          </div>
-          <span className="font-bold text-[15px] tracking-tight text-[var(--foreground)]">
-            omni<span className="text-[var(--accent)]">voice</span>
+          <Image src="/brand/omnivoice-mark.png" width={36} height={36} alt="" className="h-9 w-9 object-contain transition-transform duration-200 group-hover:scale-105" />
+          <span className="font-extrabold text-[17px] tracking-tight text-[var(--foreground)]">
+            Omni<span className="text-[var(--accent)]">Voice</span>
           </span>
         </a>
 

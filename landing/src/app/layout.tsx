@@ -19,6 +19,10 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: "OmniVoice — Enterprise Conversational AI Telephony Platform",
+  icons: {
+    icon: "/brand/omnivoice-mark.png",
+    apple: "/brand/omnivoice-mark.png",
+  },
   description:
     "Conversational voice AI platform designed for low-latency telephone calls. Built for 11 Indian regional language codes via Sarvam AI, carrier streaming for Exotel and Twilio, in-memory FAISS grounding, and safe write confirmation gating.",
   keywords: [

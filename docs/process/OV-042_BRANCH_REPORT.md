@@ -25,5 +25,5 @@ Method: `git cherry main <branch>` (is the patch already on `main`), `git merge-
 1. OV-032: keep for OV-039? (recommended yes)
 2. KooKoo: wanted at all? (tag and abandon, or plan a port)
 3. Conversation naturalness: run an evaluation branch? (recommended yes, after which a real call decides)
-4. Brand/logo: port the three unmerged commits as a new task? (recommended yes)
+4. Brand/logo: port the three unmerged commits as a new task? **Owner chose the port on 2026-12-07; only the logo commit was ported (OV-055). The two console UX commits were left on the branch.**
 5. Delete the merged local branches listed above? (safe; only on explicit approval)

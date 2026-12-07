@@ -27,7 +27,7 @@ omnivoice = "omnivoice.cli:main"
 include = ["omnivoice*"]
 
 [tool.setuptools.package-data]
-omnivoice = ["static/*"]
+omnivoice = ["static/*", "static/brand/*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

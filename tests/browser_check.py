@@ -69,6 +69,7 @@ def main():
                     page.locator("#submit-modal").click()
                     page.get_by_role("button", name="Disconnect", exact=True).wait_for()
                     assert not page.locator("#change-password-button").is_visible()  # API tokens have no account password
+                    assert page.locator(".brand-icon img").evaluate("img => img.complete && img.naturalWidth > 0")
                     page.get_by_role("button", name="New enterprise").click()
                     page.get_by_label("Enterprise name").fill("Browser QA — synthetic only")
                     page.get_by_label("Opening greeting").fill("This is an isolated browser test.")
