@@ -76,6 +76,8 @@ Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` 
 | **OV-054** | Close Iteration 4 (demo, retro), propose Iteration 5, refresh handoff and status to OV-053 | Docs | P1 | **Done on branch** (`task/OV-054-iteration-4-close`) | OV-053 |
 | **OV-055** | Port the OmniVoice logo from `codex/brand-logo-preservation` onto current `main`: console sign-in and header mark, existing landing navbar/footer/favicon (page content and theme unchanged); the branch's two console UX commits (responsive connection, token onboarding) are NOT ported | Feature | P3 | **Done on branch** (`task/OV-055-brand-logo`; owner chose this port 2026-12-07; browser checks assert the images load) | OV-042 |
 | **OV-056** | Railway prep rebased from `task/OV-032-cloud-deployment` onto `main`: `tests/test_deployment.py` (platform `PORT`, one worker), OV-032 evidence record. Code was already on `main`; no deploy, no spend. OV-039 stays blocked on a paid Railway plan | TechDebt | P2 | **Done on branch** (`task/OV-056-railway-prep`) | OV-032 |
+| **OV-057** | Phase 2 build timeline to 100% implementation against the college schedule (`docs/process/PHASE2_BUILD_TIMELINE.md`) and research paper plan (`docs/research/PAPER_PLAN.md`) | Process | P0 | **Done on branch** (`task/OV-057-timeline-paper-plan`; proposal, needs owner approval) | college schedule |
+| **OV-058** | Research paper: draft, guide review and submission to a Scopus-indexed journal or IEEE conference (Interim Review 1, by 18 Dec 2026) | Research | P0 | Planned (needs venue, base-paper citation and guide input) | OV-057 |
 
 ## Detailed Backlog Items
 

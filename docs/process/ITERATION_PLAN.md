@@ -11,6 +11,8 @@ Process: `ENGINEERING_PROCESS.md`. One section per iteration, newest first. Stat
 | OV-039 | Railway productionisation | Owner provides account and plan; deployed behind HTTPS with `OMNI_PUBLIC_BASE_URL`, volume for SQLite, secrets set; smoke checks recorded | Blocked on owner |
 | OV-040 | Real-phone acceptance (Vobiz) | Owner present with provider quota; one inbound and one outbound real call recorded as real-PSTN evidence | Blocked on owner |
 
+The college schedule (Interim Review 1 by 18 Dec, Interim Review 2 11 to 22 Jan, report 5 Mar, Final Review 22 to 31 Mar) sets the real deadlines; the week-by-week plan is `PHASE2_BUILD_TIMELINE.md`, the paper plan is `docs/research/PAPER_PLAN.md`.
+
 Needs from the owner before the iteration starts: the decisions in `docs/PHASE2_PRODUCT_CONTRACT.md` (language matrix, deploy target, appointment model, outbound dialing) and the audit retention default.
 
 
