@@ -43,19 +43,34 @@ The contributions of this report are:
 \item A preliminary evaluation that reports failures and keeps evidence classes apart, so that no result is presented as stronger than its source.
 \item An explicit list of unmeasured claims and a plan for the experiment that addresses the central safety question.
 \end{enumerate}
-We do not claim novelty for the individual components (voice activity detection, streaming recognition, retrieval, tool calling). The contribution is the integration, the gate and the evaluation discipline. \todo{Position against the base paper once it is identified.}
+We do not claim novelty for the individual components (voice activity detection, streaming recognition, retrieval, tool calling). The contribution is the integration, the gate and the evaluation discipline. We position the work against a recent latency-focused business voice agent~\cite{padmaja2026} in Section~\ref{sec:related}.
 
 \section{Related Work}
-\todo{To be written from verified citations. Topics: cascaded versus end-to-end spoken dialogue systems; full-duplex and turn-taking models; telephone-speech recognition robustness; confirmation strategies in spoken dialogue (explicit versus implicit); safe tool use by language-model agents. No source is cited here because none has been verified. The base paper must be supplied by the authors.}
+\label{sec:related}
+This review is selective and not a systematic survey. Every cited work was retrieved from a bibliographic index and its metadata checked before inclusion.
+
+\emph{End-to-end versus cascaded agents.} End-to-end speech models remove the text bottleneck. Moshi reports a theoretical latency of 160~ms (200~ms in practice) with full-duplex generation~\cite{defossez2024moshi}, and LLaMA-Omni reports 226~ms~\cite{fang2024llamaomni}. Both require training speech-language models, and neither is evaluated here. A recent technical tutorial finds that a self-hosted end-to-end solution was not yet available and that a cascaded streaming pipeline remained the practical choice, reporting 755~ms time-to-first-audio with function calling~\cite{qiu2026tutorial}. OmniVoice is a cascaded design. Its server turnaround (Section~\ref{sec:results}) is of a similar magnitude, but the two numbers are not a matched comparison: the measured boundaries and conditions differ.
+
+\emph{Latency in cascaded pipelines.} Work on cascaded agents attacks the serial ASR--LLM--TTS delay by semantic triggering and incremental reasoning~\cite{zou2026lts} or by speculative tool execution from partial recognition results~\cite{jung2026speculative}. We use streaming segmentation and a retrieval cache but do not evaluate such methods.
+
+\emph{Full-duplex and turn taking.} Generative dialogue models learn turn taking from two-channel audio~\cite{nguyen2022dgslm}, and voice activity projection predicts upcoming turn shifts and backchannels~\cite{ekstedt2022vap}. FlexDuo proposes a pluggable duplex controller with an explicit idle state that filters noise and backchannels~\cite{liao2025flexduo}. Our turn-state controller is named after FlexDuo and uses the same idea of an idle state; we did not reproduce its trained model or its evaluation. \todo{Authors: confirm and state the design provenance precisely.}
+
+\emph{Retrieval and speech recognition.} Retrieval-augmented generation grounds answers in a non-parametric store~\cite{lewis2020rag}; we use approved business FAQs as that store. Large-scale weakly supervised recognition is robust on standard benchmarks~\cite{radford2022whisper}, but accuracy depends on language, speaker and signal conditions; a study of Indic languages analyses telephone codecs, resampling and background noise as factors~\cite{basu2026indic}. We do not measure recognition accuracy in this report.
+
+\emph{Tool-using agents and their risks.} Reasoning-and-acting prompts interleave model reasoning with tool calls~\cite{yao2022react}. ToolEmu tests agents against emulated tools and quantifies risks of failures such as financial loss~\cite{ruan2023toolemu}, and $\tau$-bench evaluates tool--agent--user conversations against a goal database state and reports reliability over repeated trials~\cite{yao2024taubench}. Evaluation frameworks for spoken dialogue agents separate task success from dialogue behaviour~\cite{walker1997paradise}. These works study agents in text or simulated settings; none of those we reviewed measures a confirmation gate on real telephone speech.
+
+\emph{The closest prior system.} The base paper presents a business voice agent for lead qualification built on a commercial speech-synthesis service and a telephony API~\cite{padmaja2026}. It reports a reduction of total response time from 15--25~s to 3--6~s in local testing, describes Hindi--English code-switching, and states that integration testing remains future work. OmniVoice differs in scope and evidence rather than in claimed performance: it adds barge-in handling, retrieval over approved knowledge, a confirmation-gated action engine and an evidence record that separates scripted, live-provider and real-call results. Our server-side turnaround is not comparable to the base paper's total response time, and we make no claim of improvement over it.
+
+\emph{Gap.} In the works we examined, we did not find a study that measures how strict a spoken confirmation rule should be for business writes under telephone-quality speech, which is the question we address next (Section~\ref{sec:next}). This statement is limited to our selective search.
 
 \section{System Design}
 OmniVoice is a single-worker Python service with an operations console. A call proceeds as follows.
 
 \emph{Transport.} Carrier media arrives over WebSockets and is decoded; on the telephone path it is treated as 8~kHz speech.
 
-\emph{Turn taking.} A voice-activity detector and a small turn-state machine (idle, listen, speaking) decide when the caller has finished and when the caller interrupts the agent. Backchannels such as ``mm hmm'' do not cancel playback.
+\emph{Turn taking.} A voice-activity detector and a small turn-state machine (idle, listen, speaking; cf.~\cite{liao2025flexduo}) decide when the caller has finished and when the caller interrupts the agent. Backchannels such as ``mm hmm'' do not cancel playback.
 
-\emph{Understanding.} A configured speech-to-text provider returns partial and final transcripts. Approved FAQ answers are retrieved first; otherwise a language model proposes a reply or a tool call.
+\emph{Understanding.} A configured speech-to-text provider returns partial and final transcripts. Approved FAQ answers are retrieved first~\cite{lewis2020rag}; otherwise a language model proposes a reply or a tool call.
 
 \emph{Speech output.} Replies are segmented and synthesised as a stream so that playback can start before the full reply exists.
 
@@ -89,9 +104,10 @@ The default policy accepts a transcript only if, after normalising case, punctua
 A console shows calls, bookings, action status and an audit trail. Roles (owner, admin, operator, read-only) restrict who can change settings, and administrative changes and sensitive reads are logged. This is engineering context and not a research claim.
 
 \section{Evaluation Method}
-Results are reported by evidence class and never merged. \emph{Scripted/local} tests run deterministically against a local database. \emph{Live provider, synthetic prompts} use a real language-model provider on a fixed prompt set. \emph{Live-provider carrier loopback} uses real providers over a simulated carrier path and is not the public telephone network. The \emph{gateway harness} measures the live service with a synthetic 120~ms offset. \emph{Real telephone calls} are listed separately. Failed runs are retained and reported.
+Results are reported by evidence class and never merged. \emph{Scripted/local} tests run deterministically against a local database. \emph{Live provider, synthetic prompts} use a real language-model provider on a fixed prompt set. \emph{Live-provider carrier loopback} uses real providers over a simulated carrier path and is not the public telephone network. The \emph{gateway harness} measures the live service with a synthetic 120~ms offset. \emph{Real telephone calls} are listed separately. Failed runs are retained and reported. Percentiles are not directly comparable across experiments: the gateway benchmark uses nearest-rank and the agent-selection study uses linear interpolation. \todo{Authors: confirm the model used in the gateway benchmark. The benchmark report names \texttt{openai/gpt-oss-20b} via Groq, whereas the Review~2 slides list Llama-3.1-8B-Instant for the default stack.}
 
 \section{Results}
+\label{sec:results}
 Table~\ref{tab:results} lists the recorded results. They were not re-run for this draft.
 
 \begin{table*}[t]
@@ -108,7 +124,8 @@ First-proposal routing, live model (OV-030) & 60/76 system routing; 60/69 condit
 Multi-step workflows (OV-030) & 8/8 & Scripted\\
 Voice rehearsal, deterministic (OV-031, Level A) & 12/12 & Deterministic session\\
 Voice rehearsal, live providers (OV-031, Level B) & 7 attempts, 5 failed, 2 passed; attempt 7 passed 20/20 checks; one booking only after spoken confirmation in both passes & Carrier loopback, not PSTN\\
-Final transcript to first audio (OV-006) & P50 774.76~ms; P95 1466.88~ms; 56 turns & Gateway harness, 120~ms offset\\
+Server turnaround, final transcript to first outbound audio (OV-006) & P50 774.76~ms; P95 1466.88~ms; 56 turns in 6 sessions; excludes the 120~ms synthetic endpoint offset & Gateway harness\\
+Voice-to-audio proxy, includes the offset (OV-006) & P50 894.76~ms; P95 1586.88~ms; 56 turns & Gateway harness\\
 FAQ-subset server turnaround (OV-006) & P50 261.12~ms; P95 2104.45~ms; 18 turns & Same harness\\
 Earlier handset calls (OV-005) & conversation and barge-in path verified, older code & Real PSTN\\
 Controlled call, 2026-10-26 & one real call & Real PSTN, $n=1$\\
@@ -116,10 +133,10 @@ Controlled call, 2026-10-26 & one real call & Real PSTN, $n=1$\\
 \end{tabular}
 \end{table*}
 
-The gate held in every scripted case; the 4/6 write success reflects stale-state and race cases that correctly refuse. Routing with a live model is moderate (about 79\% at system level and 69\% for required tools) on synthetic prompts from one configuration, so these numbers describe our prompt set and not general performance. Level B shows that live end-to-end rehearsal is fragile: 5 of 7 attempts failed before one passed. Latency is above the 500~ms target.
+The gate held in every scripted case; the 4/6 write success reflects stale-state and race cases that correctly refuse. Routing with a live model is moderate (about 79\% at system level and 69\% for required tools) on synthetic prompts from one configuration, so these numbers describe our prompt set and not general performance. Level B shows that live end-to-end rehearsal is fragile: 5 of 7 attempts failed before one passed. Latency is above the 500~ms target. The foreground-retrieval subset (38 turns) had a median turnaround of 850.21~ms and the FAQ subset 261.12~ms; these are descriptive subsets and not a matched comparison.
 
 \section{Limitations}
-The sub-500~ms target was not achieved or established; measured gateway latency excludes carrier and acoustic delay and uses a synthetic offset. There is no latency distribution over real phone calls; real-telephone evidence is one controlled call plus older handset checks. There is no multilingual phone-quality claim, no real-caller task-completion rate and no production-readiness claim. Prompt sets are synthetic and correlated, a single model configuration was used and the numbers above carry no confidence intervals. ``Exactly once'' is shown for the local database only. We make no claim of superiority over the base paper or any other system.
+The sub-500~ms target was not achieved or established; measured gateway latency excludes carrier and acoustic delay and uses a synthetic offset. There is no latency distribution over real phone calls, and the cited external latency figures~\cite{padmaja2026,qiu2026tutorial} use different definitions and conditions; real-telephone evidence is one controlled call plus older handset checks. There is no multilingual phone-quality claim, no real-caller task-completion rate and no production-readiness claim. Prompt sets are synthetic and correlated, a single model configuration was used and the numbers above carry no confidence intervals. ``Exactly once'' is shown for the local database only. We make no claim of superiority over the base paper or any other system.
 
 \section{Next Step: How Strict Should Confirmation Be?}
 \label{sec:next}
@@ -131,7 +148,7 @@ We presented a voice receptionist whose business writes are gated by spoken conf
 \section*{Acknowledgment}
 \todo{State the guide, institution and any support. State that an AI assistant helped draft and check this text, according to the venue's policy.}
 
-\section*{References}
-\todo{No verified references yet. Needed: the base paper (title, authors, venue, year), speech-recognition and turn-taking sources, and a confirmation-strategy source. Add them as BibTeX entries and cite with \texttt{\textbackslash cite}.}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
 
 \end{document}
