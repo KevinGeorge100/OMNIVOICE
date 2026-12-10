@@ -48,6 +48,8 @@ Each test utterance has a **human label** assigned by the team when the corpus i
 | Factor | Levels |
 |---|---|
 | Channel | Clean, 8 kHz narrowband with a mu-law codec, and narrowband plus additive noise at 3 signal-to-noise levels |
+
+**Fixed before any stage 2 data exist (OV-065):** conditions `clean` (resampled to 16 kHz only), `narrowband` (3.4 kHz low-pass, 8 kHz, G.711 mu-law round trip, back to 16 kHz) and `snr20`, `snr10`, `snr5` (narrowband plus white Gaussian noise at 20, 10 and 5 dB against the speech RMS, seeded). Implemented in `omnivoice/audio_degrade.py`; white noise is a simplification of real line and room noise and the paper must say so. No new dependency is needed.
 | Speaker and language | Team members speaking English and Hinglish, at least 3 speakers with different accents |
 | STT | The system's configured provider, one at a time; the provider and model are recorded |
 | Utterance class | affirm, deny, ambiguous, off-topic |
