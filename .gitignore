@@ -55,3 +55,11 @@ docs/*Private*
 
 # Experiment A recordings, sheets and labels (team voices; never committed)
 recordings/
+
+# LaTeX build output (rebuild with pdflatex paper/paper1/main.tex)
+paper/**/*.aux
+paper/**/*.log
+paper/**/*.out
+paper/**/*.pdf
+paper/**/*.bbl
+paper/**/*.blg

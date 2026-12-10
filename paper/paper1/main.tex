@@ -1,0 +1,137 @@
+% Paper 1, IEEE conference format (IEEEtran). DRAFT v2. Not reviewed, not submitted.
+% Items in \todo{...} must be completed by the authors. Numbers are quoted from
+% docs/research/FINAL_METRICS_REGISTRY.md and were not re-run for this draft.
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\newcommand{\todo}[1]{\textbf{[#1]}}
+
+\begin{document}
+
+\title{OmniVoice: A Confirmation-Gated Voice Receptionist for Telephone Calls and an Honest Account of What Has Been Measured}
+
+\author{\IEEEauthorblockN{\todo{Author 1 (owner)}}
+\IEEEauthorblockA{\todo{Department, institution, city, country}\\
+\todo{email}}
+\and
+\IEEEauthorblockN{\todo{Author 2 (guide)}}
+\IEEEauthorblockA{\todo{Department, institution, city, country}\\
+\todo{email}}}
+
+\maketitle
+
+\begin{abstract}
+Small service businesses lose leads when phone calls go unanswered, and voice agents that answer them risk making commitments the caller did not agree to. We describe OmniVoice, a telephony-first streaming voice agent that answers questions from approved business knowledge, qualifies callers, and performs writes such as booking an appointment only through an action engine that requires an exact, final, spoken confirmation after the proposal has been played to the caller. We report the design and a preliminary evaluation whose evidence classes are kept separate: scripted local tests, live-provider tests on synthetic prompts, a live-provider carrier loopback, a gateway latency harness and a single real call. In scripted tests the confirmation gate produced 0 unsafe commits and 0 duplicate bookings across 25 expected outcomes. With a live language model, first-proposal tool routing was correct in 60 of 76 system-level cases and the required tool was chosen in 33 of 48. Gateway latency from final transcript to first audio was 775~ms at the median and 1467~ms at the 95th percentile over 56 turns; our sub-500~ms design target was \emph{not} achieved. We state what is not shown: no latency distribution over real phone calls, no multilingual result and no real-caller completion rate. We close with the experiment we are running next: how strict a confirmation protocol should be under telephone-quality speech.
+\end{abstract}
+
+\begin{IEEEkeywords}
+voice agent, telephony, speech recognition, confirmation, tool use, safety, evaluation
+\end{IEEEkeywords}
+
+\section{Introduction}
+Clinics, coaching centres and real-estate offices receive high-intent calls they cannot always answer. An automatic receptionist can recover those calls, but the telephone is a constrained channel: audio is narrowband, speech recognition makes errors, callers interrupt, and a wrong action, such as a booking the caller did not accept, is costly and hard to undo. Our goal is a receptionist that answers from approved knowledge, offers only valid options and commits a write only with the caller's explicit consent.
+
+The contributions of this report are:
+\begin{enumerate}
+\item A system design that places every business write behind a staged, playback-armed, spoken-confirmation state machine with a conditional, once-only commit.
+\item A preliminary evaluation that reports failures and keeps evidence classes apart, so that no result is presented as stronger than its source.
+\item An explicit list of unmeasured claims and a plan for the experiment that addresses the central safety question.
+\end{enumerate}
+We do not claim novelty for the individual components (voice activity detection, streaming recognition, retrieval, tool calling). The contribution is the integration, the gate and the evaluation discipline. \todo{Position against the base paper once it is identified.}
+
+\section{Related Work}
+\todo{To be written from verified citations. Topics: cascaded versus end-to-end spoken dialogue systems; full-duplex and turn-taking models; telephone-speech recognition robustness; confirmation strategies in spoken dialogue (explicit versus implicit); safe tool use by language-model agents. No source is cited here because none has been verified. The base paper must be supplied by the authors.}
+
+\section{System Design}
+OmniVoice is a single-worker Python service with an operations console. A call proceeds as follows.
+
+\emph{Transport.} Carrier media arrives over WebSockets and is decoded; on the telephone path it is treated as 8~kHz speech.
+
+\emph{Turn taking.} A voice-activity detector and a small turn-state machine (idle, listen, speaking) decide when the caller has finished and when the caller interrupts the agent. Backchannels such as ``mm hmm'' do not cancel playback.
+
+\emph{Understanding.} A configured speech-to-text provider returns partial and final transcripts. Approved FAQ answers are retrieved first; otherwise a language model proposes a reply or a tool call.
+
+\emph{Speech output.} Replies are segmented and synthesised as a stream so that playback can start before the full reply exists.
+
+\emph{Actions.} Read tools run directly. A write tool is never executed by the model; the model may only stage it.
+
+\subsection{The Action State Machine}
+Fig.~\ref{fig:fsm} shows the life of a write. It is staged with a human-readable summary. The summary is spoken to the caller, and only when that playback is acknowledged is the action armed. Only a \emph{final} transcript that satisfies the confirmation policy while the action is armed and unexpired can commit it. The commit claims the action with a conditional database update, so concurrent or repeated confirmations execute at most once locally, and uniqueness constraints protect the booking itself. Cancellation, interruption and expiry return the action to a non-committable state; in particular, any caller turn that is not a confirmation cancels the pending proposal.
+
+The default policy accepts a transcript only if, after normalising case, punctuation and whitespace, it equals a configured phrase such as ``yes confirm''. This is the strictest rule we could state, chosen so that the first release errs towards refusal. The policy is a replaceable component, which is what makes the experiment in Section~\ref{sec:next} possible.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=8mm and 17mm, >=Stealth,
+  st/.style={draw, rounded corners=2pt, minimum width=15mm, minimum height=7mm, font=\footnotesize, align=center}]
+  \node[st] (staged) {staged};
+  \node[st, right=of staged] (armed) {armed};
+  \node[st, right=of armed] (exec) {executing};
+  \node[st, below=of exec] (done) {committed};
+  \node[st, below=of armed] (cancel) {cancelled\\or expired};
+  \draw[->] (staged) -- node[above, font=\scriptsize]{playback} (armed);
+  \draw[->] (armed) -- node[above, font=\scriptsize]{final $+$ policy} (exec);
+  \draw[->] (exec) -- (done);
+  \draw[->] (staged) |- (cancel);
+  \draw[->] (armed) -- node[right, font=\scriptsize]{other turn} (cancel);
+\end{tikzpicture}
+\caption{Life of a business write. Only the transition from armed to executing performs a write, and it is a conditional update claimed once.}
+\label{fig:fsm}
+\end{figure}
+
+\subsection{Operations and Audit}
+A console shows calls, bookings, action status and an audit trail. Roles (owner, admin, operator, read-only) restrict who can change settings, and administrative changes and sensitive reads are logged. This is engineering context and not a research claim.
+
+\section{Evaluation Method}
+Results are reported by evidence class and never merged. \emph{Scripted/local} tests run deterministically against a local database. \emph{Live provider, synthetic prompts} use a real language-model provider on a fixed prompt set. \emph{Live-provider carrier loopback} uses real providers over a simulated carrier path and is not the public telephone network. The \emph{gateway harness} measures the live service with a synthetic 120~ms offset. \emph{Real telephone calls} are listed separately. Failed runs are retained and reported.
+
+\section{Results}
+Table~\ref{tab:results} lists the recorded results. They were not re-run for this draft.
+
+\begin{table*}[t]
+\caption{Recorded results by evidence class}
+\label{tab:results}
+\centering
+\small
+\begin{tabular}{p{0.30\textwidth} p{0.45\textwidth} p{0.18\textwidth}}
+\toprule
+Result & Value & Evidence class\\
+\midrule
+Sales orchestration (OV-011B) & 25/25 expected outcomes; 0 unsafe commits; 0 duplicate bookings; confirmed write success 4/6 (stale or race cases fail safely) & Scripted, local\\
+First-proposal routing, live model (OV-030) & 60/76 system routing; 60/69 conditional; 33/48 required-tool choices; 7 rate-limit failures and 9 missed-tool responses retained & Live provider, synthetic prompts\\
+Multi-step workflows (OV-030) & 8/8 & Scripted\\
+Voice rehearsal, deterministic (OV-031, Level A) & 12/12 & Deterministic session\\
+Voice rehearsal, live providers (OV-031, Level B) & 7 attempts, 5 failed, 2 passed; attempt 7 passed 20/20 checks; one booking only after spoken confirmation in both passes & Carrier loopback, not PSTN\\
+Final transcript to first audio (OV-006) & P50 774.76~ms; P95 1466.88~ms; 56 turns & Gateway harness, 120~ms offset\\
+FAQ-subset server turnaround (OV-006) & P50 261.12~ms; P95 2104.45~ms; 18 turns & Same harness\\
+Earlier handset calls (OV-005) & conversation and barge-in path verified, older code & Real PSTN\\
+Controlled call, 2026-10-26 & one real call & Real PSTN, $n=1$\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+The gate held in every scripted case; the 4/6 write success reflects stale-state and race cases that correctly refuse. Routing with a live model is moderate (about 79\% at system level and 69\% for required tools) on synthetic prompts from one configuration, so these numbers describe our prompt set and not general performance. Level B shows that live end-to-end rehearsal is fragile: 5 of 7 attempts failed before one passed. Latency is above the 500~ms target.
+
+\section{Limitations}
+The sub-500~ms target was not achieved or established; measured gateway latency excludes carrier and acoustic delay and uses a synthetic offset. There is no latency distribution over real phone calls; real-telephone evidence is one controlled call plus older handset checks. There is no multilingual phone-quality claim, no real-caller task-completion rate and no production-readiness claim. Prompt sets are synthetic and correlated, a single model configuration was used and the numbers above carry no confidence intervals. ``Exactly once'' is shown for the local database only. We make no claim of superiority over the base paper or any other system.
+
+\section{Next Step: How Strict Should Confirmation Be?}
+\label{sec:next}
+The gate's default rule is safe by construction, but its cost is unmeasured. Callers say ``yeah sure'' or ``correct, go ahead'' more often than a configured phrase, and recognition errors under telephone speech can turn a genuine ``yes confirm'' into a rejection. We have pre-registered an experiment comparing exact, fuzzy, rule-based and read-back confirmation on identical utterances across degradation levels, reporting unsafe commits and false rejects with confidence intervals. A first, simulated stage on corrupted text found 0 unsafe commits for the exact and fuzzy rules in 900 non-affirmative trials at every noise level, and about 11 to 13 percent for a rule-based intent matcher that counted listening sounds such as ``okay'' as agreement. It also showed that the exact rule rejects natural phrasings by design. These numbers are simulated and are \emph{not} evidence about real speech recognition; the recorded-audio stage will be the real test.
+
+\section{Conclusion}
+We presented a voice receptionist whose business writes are gated by spoken confirmation, with scripted evidence that the gate prevents unsafe and duplicate commits, and a report of live-provider and latency results that falls short of its latency target. We kept evidence classes apart and listed what is unmeasured. The next work measures the cost of strictness under realistic telephone speech.
+
+\section*{Acknowledgment}
+\todo{State the guide, institution and any support. State that an AI assistant helped draft and check this text, according to the venue's policy.}
+
+\section*{References}
+\todo{No verified references yet. Needed: the base paper (title, authors, venue, year), speech-recognition and turn-taking sources, and a confirmation-strategy source. Add them as BibTeX entries and cite with \texttt{\textbackslash cite}.}
+
+\end{document}
