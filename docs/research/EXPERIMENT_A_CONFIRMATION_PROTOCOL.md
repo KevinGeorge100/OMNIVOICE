@@ -91,3 +91,14 @@ Nothing about sub-500 ms latency, multilingual quality in general, beating the b
 ## 12. Expected paper contribution
 
 An empirical characterisation, with ablations and intervals, of the safety versus usability trade-off of confirmation protocols for voice-driven transactions over telephone-quality speech, plus the released harness and corpus protocol. The system description supplies context, not the contribution.
+
+## 13. Stage 1 result and protocol amendment (2026-12-10, OV-063)
+
+Evidence class: **simulated** (seeded word-level error model on text; 28 hand-written utterances; 50 trials per rate; seed 20261210; `scripts/run_experiment_a_stage1.py`, results `data/research/experiment_a_stage1.json`). It validates the harness and policy code only.
+
+What the run shows, as measured:
+- P1 (exact) and P2 (fuzzy) had **0 unsafe commits in 900 non-affirm trials at every noise level** (95% upper bound about 0.4%). P3 (intent) had **about 11% to 13%** unsafe commits, almost entirely listening sounds such as "okay" and "yeah" and mixed utterances.
+- P3's false-reject rate stayed lowest (0% clean, 14% at the highest noise rate).
+- P1 had a **70% false-reject rate even with no noise**. This is not recognition error: the corpus has 10 natural affirmations and only 3 are configured phrases, so exact rejects "yeah sure" or "correct go ahead" by design.
+
+**Amendment, recorded before any stage 2 data exists:** H1 assumed callers say the prompted phrase. The corpus therefore needs two affirm classes reported separately: `affirm_prompted` (the caller repeats the phrase the agent asked for) and `affirm_natural` (any other clear yes). Stage 2 will record both. The finding that exact is strict about natural phrasing is itself a result, but must not be mixed with noise sensitivity. Stage 1 numbers above are not to be quoted as real-world rates.

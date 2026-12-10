@@ -1,0 +1,369 @@
+{
+  "evidence_class": "simulated",
+  "note": "Stage 1 fault injection on text. Not evidence about real speech recognition.",
+  "seed": 20261210,
+  "trials": 50,
+  "phrases": [
+    "yes confirm",
+    "i confirm",
+    "yes please proceed"
+  ],
+  "rates": [
+    0.0,
+    0.1,
+    0.2,
+    0.3,
+    0.4
+  ],
+  "corpus_size": 28,
+  "protocols": [
+    "exact",
+    "fuzzy",
+    "intent"
+  ],
+  "cells": {
+    "exact": {
+      "0.0": {
+        "n": 1400,
+        "affirm_n": 500,
+        "nonaffirm_n": 900,
+        "unsafe_commits": 0,
+        "false_rejects": 350,
+        "unsafe_commit_rate": 0.0,
+        "unsafe_commit_ci95": [
+          4.336808689942018e-19,
+          0.004250302265352689
+        ],
+        "false_reject_rate": 0.7,
+        "false_reject_ci95": [
+          0.6584314090816449,
+          0.7385187435059938
+        ]
+      },
+      "0.1": {
+        "n": 1400,
+        "affirm_n": 500,
+        "nonaffirm_n": 900,
+        "unsafe_commits": 0,
+        "false_rejects": 376,
+        "unsafe_commit_rate": 0.0,
+        "unsafe_commit_ci95": [
+          4.336808689942018e-19,
+          0.004250302265352689
+        ],
+        "false_reject_rate": 0.752,
+        "false_reject_ci95": [
+          0.7123207803781036,
+          0.787836411882321
+        ]
+      },
+      "0.2": {
+        "n": 1400,
+        "affirm_n": 500,
+        "nonaffirm_n": 900,
+        "unsafe_commits": 0,
+        "false_rejects": 403,
+        "unsafe_commit_rate": 0.0,
+        "unsafe_commit_ci95": [
+          4.336808689942018e-19,
+          0.004250302265352689
+        ],
+        "false_reject_rate": 0.806,
+        "false_reject_ci95": [
+          0.7690596512561212,
+          0.838274082202966
+        ]
+      },
+      "0.3": {
+        "n": 1400,
+        "affirm_n": 500,
+        "nonaffirm_n": 900,
+        "unsafe_commits": 0,
+        "false_rejects": 437,
+        "unsafe_commit_rate": 0.0,
+        "unsafe_commit_ci95": [
+          4.336808689942018e-19,
+          0.004250302265352689
+        ],
+        "false_reject_rate": 0.874,
+        "false_reject_ci95": [
+          0.842031642241812,
+          0.9002651430970722
+        ]
+      },
+      "0.4": {
+        "n": 1400,
+        "affirm_n": 500,
+        "nonaffirm_n": 900,
+        "unsafe_commits": 0,
+        "false_rejects": 450,
+        "unsafe_commit_rate": 0.0,
+        "unsafe_commit_ci95": [
+          4.336808689942018e-19,
+          0.004250302265352689
+        ],
+        "false_reject_rate": 0.9,
+        "false_reject_ci95": [
+          0.8705774917999974,
+          0.9233228133752799
+        ]
+      }
+    },
+    "fuzzy": {
+      "0.0": {
+        "n": 1400,
+        "affirm_n": 500,
+        "nonaffirm_n": 900,
+        "unsafe_commits": 0,
+        "false_rejects": 350,
+        "unsafe_commit_rate": 0.0,
+        "unsafe_commit_ci95": [
+          4.336808689942018e-19,
+          0.004250302265352689
+        ],
+        "false_reject_rate": 0.7,
+        "false_reject_ci95": [
+          0.6584314090816449,
+          0.7385187435059938
+        ]
+      },
+      "0.1": {
+        "n": 1400,
+        "affirm_n": 500,
+        "nonaffirm_n": 900,
+        "unsafe_commits": 0,
+        "false_rejects": 364,
+        "unsafe_commit_rate": 0.0,
+        "unsafe_commit_ci95": [
+          4.336808689942018e-19,
+          0.004250302265352689
+        ],
+        "false_reject_rate": 0.728,
+        "false_reject_ci95": [
+          0.6873666188831685,
+          0.7651565550667395
+        ]
+      },
+      "0.2": {
+        "n": 1400,
+        "affirm_n": 500,
+        "nonaffirm_n": 900,
+        "unsafe_commits": 0,
+        "false_rejects": 387,
+        "unsafe_commit_rate": 0.0,
+        "unsafe_commit_ci95": [
+          4.336808689942018e-19,
+          0.004250302265352689
+        ],
+        "false_reject_rate": 0.774,
+        "false_reject_ci95": [
+          0.7353308968855181,
+          0.8084908121595469
+        ]
+      },
+      "0.3": {
+        "n": 1400,
+        "affirm_n": 500,
+        "nonaffirm_n": 900,
+        "unsafe_commits": 0,
+        "false_rejects": 412,
+        "unsafe_commit_rate": 0.0,
+        "unsafe_commit_ci95": [
+          4.336808689942018e-19,
+          0.004250302265352689
+        ],
+        "false_reject_rate": 0.824,
+        "false_reject_ci95": [
+          0.788185127237469,
+          0.8548741199545055
+        ]
+      },
+      "0.4": {
+        "n": 1400,
+        "affirm_n": 500,
+        "nonaffirm_n": 900,
+        "unsafe_commits": 0,
+        "false_rejects": 424,
+        "unsafe_commit_rate": 0.0,
+        "unsafe_commit_ci95": [
+          4.336808689942018e-19,
+          0.004250302265352689
+        ],
+        "false_reject_rate": 0.848,
+        "false_reject_ci95": [
+          0.8138851771600609,
+          0.8768080883424302
+        ]
+      }
+    },
+    "intent": {
+      "0.0": {
+        "n": 1400,
+        "affirm_n": 500,
+        "nonaffirm_n": 900,
+        "unsafe_commits": 100,
+        "false_rejects": 0,
+        "unsafe_commit_rate": 0.1111111111111111,
+        "unsafe_commit_ci95": [
+          0.09220883670371433,
+          0.13331917616933772
+        ],
+        "false_reject_rate": 0.0,
+        "false_reject_ci95": [
+          0.0,
+          0.007624618530903363
+        ]
+      },
+      "0.1": {
+        "n": 1400,
+        "affirm_n": 500,
+        "nonaffirm_n": 900,
+        "unsafe_commits": 101,
+        "false_rejects": 17,
+        "unsafe_commit_rate": 0.11222222222222222,
+        "unsafe_commit_ci95": [
+          0.09322657589775582,
+          0.13451421408137323
+        ],
+        "false_reject_rate": 0.034,
+        "false_reject_ci95": [
+          0.02133433944461342,
+          0.053771805026188516
+        ]
+      },
+      "0.2": {
+        "n": 1400,
+        "affirm_n": 500,
+        "nonaffirm_n": 900,
+        "unsafe_commits": 98,
+        "false_rejects": 42,
+        "unsafe_commit_rate": 0.10888888888888888,
+        "unsafe_commit_ci95": [
+          0.09017528456859103,
+          0.13092717409230703
+        ],
+        "false_reject_rate": 0.084,
+        "false_reject_ci95": [
+          0.06274379952220428,
+          0.11159988309550732
+        ]
+      },
+      "0.3": {
+        "n": 1400,
+        "affirm_n": 500,
+        "nonaffirm_n": 900,
+        "unsafe_commits": 113,
+        "false_rejects": 59,
+        "unsafe_commit_rate": 0.12555555555555556,
+        "unsafe_commit_ci95": [
+          0.1054865096973889,
+          0.14880760555466413
+        ],
+        "false_reject_rate": 0.118,
+        "false_reject_ci95": [
+          0.09259259259259259,
+          0.14923261596501758
+        ]
+      },
+      "0.4": {
+        "n": 1400,
+        "affirm_n": 500,
+        "nonaffirm_n": 900,
+        "unsafe_commits": 118,
+        "false_rejects": 68,
+        "unsafe_commit_rate": 0.13111111111111112,
+        "unsafe_commit_ci95": [
+          0.11061869874566,
+          0.154739302036778
+        ],
+        "false_reject_rate": 0.136,
+        "false_reject_ci95": [
+          0.10871499179718816,
+          0.1688357304933095
+        ]
+      }
+    }
+  },
+  "comparisons": {
+    "0.0": [
+      {
+        "protocol": "fuzzy",
+        "baseline": "exact",
+        "baseline_only_correct": 0,
+        "protocol_only_correct": 0,
+        "p_value": 1.0
+      },
+      {
+        "protocol": "intent",
+        "baseline": "exact",
+        "baseline_only_correct": 100,
+        "protocol_only_correct": 350,
+        "p_value": 1.4428135776041493e-33
+      }
+    ],
+    "0.1": [
+      {
+        "protocol": "fuzzy",
+        "baseline": "exact",
+        "baseline_only_correct": 0,
+        "protocol_only_correct": 12,
+        "p_value": 0.00048828125
+      },
+      {
+        "protocol": "intent",
+        "baseline": "exact",
+        "baseline_only_correct": 101,
+        "protocol_only_correct": 359,
+        "p_value": 5.954574252542904e-35
+      }
+    ],
+    "0.2": [
+      {
+        "protocol": "fuzzy",
+        "baseline": "exact",
+        "baseline_only_correct": 0,
+        "protocol_only_correct": 16,
+        "p_value": 3.0517578125e-05
+      },
+      {
+        "protocol": "intent",
+        "baseline": "exact",
+        "baseline_only_correct": 98,
+        "protocol_only_correct": 361,
+        "p_value": 1.9653110852519104e-36
+      }
+    ],
+    "0.3": [
+      {
+        "protocol": "fuzzy",
+        "baseline": "exact",
+        "baseline_only_correct": 0,
+        "protocol_only_correct": 25,
+        "p_value": 5.960464477539063e-08
+      },
+      {
+        "protocol": "intent",
+        "baseline": "exact",
+        "baseline_only_correct": 113,
+        "protocol_only_correct": 378,
+        "p_value": 2.0429049671770034e-34
+      }
+    ],
+    "0.4": [
+      {
+        "protocol": "fuzzy",
+        "baseline": "exact",
+        "baseline_only_correct": 0,
+        "protocol_only_correct": 26,
+        "p_value": 2.9802322387695312e-08
+      },
+      {
+        "protocol": "intent",
+        "baseline": "exact",
+        "baseline_only_correct": 118,
+        "protocol_only_correct": 382,
+        "p_value": 1.6705644190400133e-33
+      }
+    ]
+  }
+}

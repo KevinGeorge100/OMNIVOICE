@@ -10,6 +10,7 @@ data/research/*
 !data/research/ov030_live_selection_results.json
 !data/research/ov030_workflow_results.json
 !data/research/ov030_summary.json
+!data/research/experiment_a_stage1.json
 !data/research/ov030_deterministic_results.json
 !data/research/ov031_voice_rehearsal.json
 !data/research/ov031_live_provider_rehearsal.json
