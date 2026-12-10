@@ -2,12 +2,14 @@ import asyncio
 import contextlib
 import json
 import logging
+import secrets
 import time
 from uuid import uuid4
 
 from jsonschema import Draft202012Validator
 
 from .audio import PCMFrameBuffer, Upsample8k
+from .confirmation import CODE_WORDS
 from .demo_booking import availability_arguments, booking_clock, matching_offered_slots, spoken_slots
 from .demo_fixture import LEAD_REFERENCE, MARKER
 from .dialogue import (
@@ -594,8 +596,7 @@ class CallSession:
                     })
                     self._record_tool_result(result)
                     if result.success and result.confirmation_required:
-                        reply = (result.safe_summary + ' To confirm, say: "'
-                                 + self.config["confirmation_phrases"][0] + '".')
+                        reply = self._confirmation_prompt(result.safe_summary)
                         action_id = result.data["action_id"]
                     elif result.error_code == "slot_unavailable":
                         reply = "Sorry, that demo time is no longer available. Please choose another."
@@ -608,6 +609,22 @@ class CallSession:
         self.history.append({"role": "assistant", "content": reply})
         self.history = self.history[-20:]
         return True
+
+    def _uses_readback(self):
+        policy = getattr(getattr(self.services, "actions", None), "policy", None)
+        return getattr(policy, "name", "") == "readback"
+
+    def _confirmation_prompt(self, summary):
+        """The spoken ask. Default: the first configured phrase; read-back: a fresh code word."""
+        if self._uses_readback():
+            self._code_word = secrets.choice(CODE_WORDS)
+            return f'{summary} To confirm, please say the word "{self._code_word}".'
+        return summary + ' To confirm, say: "' + self.config["confirmation_phrases"][0] + '".'
+
+    def _confirmation_phrases(self):
+        if self._uses_readback():
+            return [getattr(self, "_code_word", "")] if getattr(self, "_code_word", "") else []
+        return self.config["confirmation_phrases"]
 
     async def respond(self, text, started, gen_id=0, voice_at_final=None, endpoint_delay=None):
         self.active_generation_id = gen_id
@@ -622,7 +639,7 @@ class CallSession:
         history_pushed = False
         try:
             confirmed = await self.services.actions.confirm(
-                self.tenant["id"], self.id, text, True, self.config["confirmation_phrases"]
+                self.tenant["id"], self.id, text, True, self._confirmation_phrases()
             )
             if confirmed:
                 metric["path"] = "confirmation"
@@ -933,10 +950,7 @@ class CallSession:
                     break
                 if result.confirmation_required:
                     staged = result.data
-                    prompt = (
-                        result.safe_summary + ' To confirm, say: "'
-                        + self.config["confirmation_phrases"][0] + '".'
-                    )
+                    prompt = self._confirmation_prompt(result.safe_summary)
                     metric["agent_response"] = f'{metric.get("agent_response", "").strip()} {prompt}'.strip()
                     await self.say(prompt, action_id=staged["action_id"], metric=metric)
                     break
@@ -962,8 +976,7 @@ class CallSession:
                         staged = await self.services.actions.stage(
                             self.tenant["id"], self.id, call["name"], arguments
                         )
-                        prompt = (staged["summary"] + ' To confirm, say: "'
-                                  + self.config["confirmation_phrases"][0] + '".')
+                        prompt = self._confirmation_prompt(staged["summary"])
                         metric["agent_response"] = f'{metric.get("agent_response", "").strip()} {prompt}'.strip()
                         await self.say(prompt, action_id=staged["id"], metric=metric)
                         break

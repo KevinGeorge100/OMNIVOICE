@@ -96,10 +96,26 @@ class RuleIntentPolicy(ConfirmationPolicy):
         return Decision(True, "affirmation")
 
 
+# Short, distinct, easy to say over a phone; none is an agreement or negation word.
+CODE_WORDS = ("maple", "orange", "river", "silver", "garden", "candle", "tiger", "window")
+
+
+class ReadbackPolicy(ExactPhrasePolicy):
+    """Read-back with a spoken code (P4).
+
+    The agent reads the booking back and asks the caller to say a code word it has just spoken; the
+    session passes that word as the only phrase. A bare "yes", a listening sound or a hedge cannot
+    commit, because none of them is the code. The decision rule is the exact match on the code.
+    """
+
+    name = "readback"
+
+
 _POLICIES = {
     "exact": ExactPhrasePolicy,
     "fuzzy": FuzzyPhrasePolicy,
     "intent": RuleIntentPolicy,
+    "readback": ReadbackPolicy,
 }
 
 

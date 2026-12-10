@@ -8,7 +8,7 @@ Purpose: collect the utterances for `EXPERIMENT_A_CONFIRMATION_PROTOCOL.md` sect
 
 - At least **3 speakers** with different accents, team members only, each identified by a code (`S01`, `S02`, ...). A separate private note kept by the owner, outside this repository, links codes to people if the guide requires it.
 - **No customers, no callers, no real phone numbers, no minors.** Each speaker agrees in writing (a message is enough) that their voice may be used in the experiment and in the paper's aggregate results, and may withdraw before analysis.
-- Script size: **48 utterances**, 3 repetitions each, so **144 recordings per speaker** and about 432 for three speakers. This is a development-scale corpus; the protocol's target of about 300 labelled utterances per condition cell may need more speakers or repetitions, decided with the guide.
+- Script size: **56 utterances**, 3 repetitions each, so **168 recordings per speaker** and about 504 for three speakers. This is a development-scale corpus; the protocol's target of about 300 labelled utterances per condition cell may need more speakers or repetitions, decided with the guide.
 
 ## 2. Make the sheets
 

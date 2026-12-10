@@ -16,7 +16,7 @@ def test_ids_are_unique_and_classes_are_known():
     ids = [u["id"] for u in UTTERANCES]
     assert len(ids) == len(set(ids))
     assert {u["class"] for u in UTTERANCES} <= set(CLASSES)
-    assert set(CLASSES) == {"affirm_prompted", "affirm_natural", "deny", "ambiguous", "offtopic"}
+    assert set(CLASSES) == {"affirm_prompted", "affirm_code", "affirm_natural", "deny", "ambiguous", "offtopic"}
     assert {u["language"] for u in UTTERANCES} == {"en", "hinglish"}
 
 
@@ -33,6 +33,8 @@ def test_prompted_affirmations_are_exactly_the_configured_phrases():
         accepted = policy.decide(u["text"], True, PHRASES).accepted
         if u["class"] == "affirm_prompted":
             assert accepted, u
+        elif u["class"] == "affirm_code":
+            assert not accepted, u  # a code word is not a configured phrase
         else:
             assert not accepted, u  # nothing else may equal a configured phrase
 

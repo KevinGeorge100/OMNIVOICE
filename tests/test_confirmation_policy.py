@@ -128,7 +128,7 @@ def test_intent_known_hazard_backchannels_look_like_agreement():
 # ---- registry and configuration ----
 
 def test_registry_names_and_unknown_protocol():
-    assert set(policy_names()) == {"exact", "fuzzy", "intent"}
+    assert set(policy_names()) == {"exact", "fuzzy", "intent", "readback"}
     assert isinstance(get_policy("exact"), ExactPhrasePolicy)
     assert isinstance(get_policy("fuzzy"), FuzzyPhrasePolicy)
     assert isinstance(get_policy("intent"), RuleIntentPolicy)
@@ -218,3 +218,101 @@ async def test_a_failing_observer_cannot_block_or_change_a_confirmation(store):
     engine, tid, executed = await armed_engine(store, observer=broken)
     assert (await engine.confirm(tid, "call-1", "yes confirm", True, PHRASES))["status"] == "committed"
     assert len(executed) == 1
+
+
+# ---- P4: read-back with a spoken code word (OV-068) ----
+
+def test_readback_policy_accepts_only_the_code_word_and_is_registered():
+    from omnivoice.confirmation import CODE_WORDS, ReadbackPolicy
+    policy = get_policy("readback")
+    assert isinstance(policy, ReadbackPolicy) and "readback" in policy_names()
+    assert len(CODE_WORDS) >= 8 and len(set(CODE_WORDS)) == len(CODE_WORDS)
+    assert policy.decide("Maple.", True, ["maple"]).accepted
+    for text in ("yes", "yes confirm", "okay", "maple syrup", "no maple", ""):
+        assert not policy.decide(text, True, ["maple"]).accepted, text
+    assert policy.decide("maple", False, ["maple"]).reason == "not_final"
+
+
+def test_code_words_cannot_collide_with_phrases_or_agreement_words():
+    from omnivoice.confirmation import CODE_WORDS
+    blocked = set(normalize(" ".join(PHRASES)).split()) | {"yes", "no", "okay", "ok", "yeah", "confirm", "haan", "nahi"}
+    assert not blocked & set(CODE_WORDS)
+    assert all(normalize(word) == word for word in CODE_WORDS)
+
+
+async def _readback_session(tmp_path, call_id):
+    import time
+
+    from test_failure_scenarios import make_session
+
+    from omnivoice.confirmation import CODE_WORDS, ReadbackPolicy
+
+    world = await _world(tmp_path)
+    world.actions.policy = ReadbackPolicy()
+    session, spoken = await make_session(world, call_id)
+    await session.respond("please book it", time.perf_counter())
+    prompt = spoken[-1]
+    code = next(word for word in CODE_WORDS if f'"{word}"' in prompt)
+    assert "To confirm, please say the word" in prompt
+    return world, session, code
+
+
+async def test_session_asks_for_a_code_word_and_saying_it_commits_once(tmp_path):
+    import time
+
+    world, session, code = await _readback_session(tmp_path, "readback-ok")
+    try:
+        await session.respond(code, time.perf_counter())
+        assert len(await world.store.rows("SELECT id FROM demo_bookings")) == 1
+    finally:
+        await world.store.close()
+
+
+async def test_a_bare_yes_does_not_commit_under_readback_and_cancels_the_proposal(tmp_path):
+    import time
+
+    world, session, code = await _readback_session(tmp_path, "readback-yes")
+    try:
+        await session.respond("yes", time.perf_counter())
+        assert await world.store.rows("SELECT id FROM demo_bookings") == []
+        await session.respond(code, time.perf_counter())  # the proposal was cancelled by the other turn
+        assert await world.store.rows("SELECT id FROM demo_bookings") == []
+    finally:
+        await world.store.close()
+
+
+async def test_default_session_still_asks_for_the_configured_phrase(tmp_path):
+    import time
+
+    from test_failure_scenarios import make_session
+
+    world = await _world(tmp_path)
+    try:
+        session, spoken = await make_session(world, "default-call")
+        await session.respond("please book it", time.perf_counter())
+        assert spoken[-1].endswith('To confirm, say: "yes".')
+        await session.respond("yes", time.perf_counter())
+        assert len(await world.store.rows("SELECT id FROM demo_bookings")) == 1
+    finally:
+        await world.store.close()
+
+
+async def _world(tmp_path):
+    from types import SimpleNamespace
+
+    from test_failure_scenarios import SLOT_END, SLOT_START
+
+    from omnivoice.sales import SalesService, register_sales_tools
+    from omnivoice.tools import ToolRegistry
+
+    store = Store(tmp_path / "readback.db")
+    await store.open()
+    tenant = await store.create_tenant({"name": "Clinic", "language": "en-IN"})
+    service = SalesService(store)
+    actions = ActionEngine(store, None)
+    registry = ToolRegistry(store, actions)
+    register_sales_tools(registry, service)
+    lead = await service.add_lead(tenant["id"], "Arun", "+910000000001")
+    slot = await service.add_slot(tenant["id"], SLOT_START, SLOT_END)
+    return SimpleNamespace(store=store, service=service, actions=actions, registry=registry,
+                           tenant=tenant["id"], lead=lead, slot=slot)

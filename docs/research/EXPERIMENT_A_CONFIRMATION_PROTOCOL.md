@@ -102,3 +102,7 @@ What the run shows, as measured:
 - P1 had a **70% false-reject rate even with no noise**. This is not recognition error: the corpus has 10 natural affirmations and only 3 are configured phrases, so exact rejects "yeah sure" or "correct go ahead" by design.
 
 **Amendment, recorded before any stage 2 data exists:** H1 assumed callers say the prompted phrase. The corpus therefore needs two affirm classes reported separately: `affirm_prompted` (the caller repeats the phrase the agent asked for) and `affirm_natural` (any other clear yes). Stage 2 will record both. The finding that exact is strict about natural phrasing is itself a result, but must not be mixed with noise sensitivity. Stage 1 numbers above are not to be quoted as real-world rates.
+
+## 14. P4 implementation note (2026-12-10, OV-068)
+
+P4 is built: `readback` policy and a session prompt that reads the proposal back and asks for a fresh code word (`CODE_WORDS`, chosen with `secrets.choice` for each proposal). A bare "yes", a listening sound or a hedge cannot commit. Existing behaviour is unchanged and now documented by a test: **any caller turn that is not a confirmation cancels the pending proposal**, so a wrong or noisy reply under any protocol costs a restart of the booking, not just a repeated word. Experiment A should therefore count "attempts to commit" including restarts. The recording script gains an `affirm_code` class (the eight code words) so P4 can be evaluated on recorded audio. Stage 1 text simulation does not include P4, because it depends on the spoken code.

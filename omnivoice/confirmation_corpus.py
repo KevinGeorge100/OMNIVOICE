@@ -3,7 +3,8 @@
 Team members read these utterances aloud; the recordings are degraded and passed through the real
 STT (OV-065). Two people then label what was actually said, without seeing the intended class.
 
-Classes: affirm_prompted (the exact phrase the agent asks for), affirm_natural (any other clear
+Classes: affirm_prompted (the exact phrase the agent asks for), affirm_code (the read-back code
+word the agent asks for under protocol P4), affirm_natural (any other clear
 yes), deny, ambiguous (hedged or change-requesting), offtopic (including listening sounds).
 Only a speaker code is stored; no names, contact details or caller data.
 """
@@ -11,11 +12,14 @@ import csv
 import io
 import random
 
+from .confirmation import CODE_WORDS
+
 PHRASES = ["yes confirm", "i confirm", "yes please proceed"]
-CLASSES = ["affirm_prompted", "affirm_natural", "deny", "ambiguous", "offtopic"]
+CLASSES = ["affirm_prompted", "affirm_code", "affirm_natural", "deny", "ambiguous", "offtopic"]
 
 _ITEMS = [
     ("affirm_prompted", "en", ["yes confirm", "i confirm", "yes please proceed"]),
+    ("affirm_code", "en", list(CODE_WORDS)),
     ("affirm_natural", "en", ["yes", "yeah sure", "correct go ahead", "yes that is right",
                               "yes please book it", "sure confirm it"]),
     ("affirm_natural", "hinglish", ["haan theek hai", "haan kar do", "ji haan", "bilkul confirm kar do",
