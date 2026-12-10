@@ -37,6 +37,7 @@ from pypdf import PdfReader
 from .actions import ActionEngine, validate_public_url, validate_tool
 from .capacity import Capacity
 from .config import Settings
+from .confirmation import get_policy
 from .events import TenantEvents
 from .models import (
     DemoSlotInput,
@@ -112,7 +113,9 @@ def create_app(settings=None, *, research_client=None):
         services.knowledge = Knowledge(
             services.store, embedder, settings.cache_threshold, settings.cache_ttl_seconds
         )
-        services.actions = ActionEngine(services.store, services.http)
+        services.actions = ActionEngine(
+            services.store, services.http, policy=get_policy(settings.confirmation_protocol)
+        )
         mcp = None
         if settings.mcp_enabled:
             from .mcp_reference import server

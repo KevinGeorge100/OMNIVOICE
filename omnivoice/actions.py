@@ -11,7 +11,7 @@ from uuid import uuid4
 from dotenv import dotenv_values
 from jsonschema import Draft202012Validator
 
-from .duplex import normalize
+from .confirmation import ExactPhrasePolicy
 
 
 async def validate_public_url(url: str):
@@ -63,8 +63,10 @@ def validate_tool(config):
 
 
 class ActionEngine:
-    def __init__(self, store, http):
+    def __init__(self, store, http, policy=None, observer=None):
         self.store, self.http = store, http
+        self.policy = policy or ExactPhrasePolicy()
+        self.observer = observer  # called as observer(protocol_name, decision); never receives text
         self.tasks = set()
         self.secrets = {**dotenv_values(".env"), **os.environ}
         self.local_writes = {}
@@ -172,7 +174,13 @@ class ActionEngine:
         )
 
     async def confirm(self, tenant_id, call_id, text, final, phrases):
-        if not final or normalize(text) not in {normalize(p) for p in phrases}:
+        decision = self.policy.decide(text, final, phrases)
+        if self.observer:
+            try:
+                self.observer(self.policy.name, decision)
+            except Exception:
+                pass  # telemetry must never change a confirmation
+        if not decision.accepted:
             return None
         row = await self.store.one(
             "SELECT * FROM actions WHERE tenant_id=? AND call_id=? AND status='armed' AND expires>?",

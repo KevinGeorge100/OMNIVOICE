@@ -83,6 +83,7 @@ Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` 
 | **OV-064** | Experiment A utterance script, team recordings and independent labels | Research | P0 | Planned | OV-062 |
 | **OV-065** | Experiment A audio runs: narrowband and noise degradation through the real STT (spend approval; possible new dependency) | Research | P0 | Planned (needs approval) | OV-063, OV-064 |
 | **OV-066** | Experiment A analysis, figures and Paper 2 draft (Wilson intervals, McNemar) | Research | P0 | Planned | OV-065 |
+| **OV-067** | Pluggable confirmation policy (`omnivoice/confirmation.py`): exact (default, unchanged), fuzzy, rule-based intent; per-decision observer without caller text; `CONFIRMATION_PROTOCOL` setting | Research/Core | P0 | **Done on branch** (default behaviour proven identical by table and 3,000 random cases) | OV-062 |
 
 ## Detailed Backlog Items
 
