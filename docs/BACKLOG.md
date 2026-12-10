@@ -77,7 +77,12 @@ Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` 
 | **OV-055** | Port the OmniVoice logo from `codex/brand-logo-preservation` onto current `main`: console sign-in and header mark, existing landing navbar/footer/favicon (page content and theme unchanged); the branch's two console UX commits (responsive connection, token onboarding) are NOT ported | Feature | P3 | **Done on branch** (`task/OV-055-brand-logo`; owner chose this port 2026-12-07; browser checks assert the images load) | OV-042 |
 | **OV-056** | Railway prep rebased from `task/OV-032-cloud-deployment` onto `main`: `tests/test_deployment.py` (platform `PORT`, one worker), OV-032 evidence record. Code was already on `main`; no deploy, no spend. OV-039 stays blocked on a paid Railway plan | TechDebt | P2 | **Done on branch** (`task/OV-056-railway-prep`) | OV-032 |
 | **OV-057** | Phase 2 build timeline to 100% implementation against the college schedule (`docs/process/PHASE2_BUILD_TIMELINE.md`) and research paper plan (`docs/research/PAPER_PLAN.md`) | Process | P0 | **Done on branch** (`task/OV-057-timeline-paper-plan`; proposal, needs owner approval) | college schedule |
-| **OV-058** | Research paper: draft, guide review and submission to a Scopus-indexed journal or IEEE conference (Interim Review 1, by 18 Dec 2026) | Research | P0 | Planned (needs venue, base-paper citation and guide input) | OV-057 |
+| **OV-058** | Paper 1: short system paper from the existing evidence, submitted to a Scopus-indexed journal or IEEE conference by 18 Dec 2026 (Interim Review 1) | Research | P0 | Planned (needs venue, base-paper citation and guide input) | OV-057 |
+| **OV-062** | Experiment A protocol: confirmation protocols under telephone-quality speech (`docs/research/EXPERIMENT_A_CONFIRMATION_PROTOCOL.md`); direction chosen by the owner 2026-12-10 | Research | P0 | **Done on branch** (protocol only; needs guide sign-off; nothing run) | OV-057 |
+| **OV-063** | Experiment A stage 1 harness: transcript-level fault injection across protocols P1 to P4, no spend, simulated evidence only | Research | P0 | Planned | OV-062 |
+| **OV-064** | Experiment A utterance script, team recordings and independent labels | Research | P0 | Planned | OV-062 |
+| **OV-065** | Experiment A audio runs: narrowband and noise degradation through the real STT (spend approval; possible new dependency) | Research | P0 | Planned (needs approval) | OV-063, OV-064 |
+| **OV-066** | Experiment A analysis, figures and Paper 2 draft (Wilson intervals, McNemar) | Research | P0 | Planned | OV-065 |
 
 ## Detailed Backlog Items
 

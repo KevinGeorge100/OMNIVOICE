@@ -1,22 +1,30 @@
 # Research paper plan (OV-058)
 
-Status: **proposed 2026-12-10.** Nothing here has been written or submitted. College requirement (Interim Review 1, 7 to 18 Dec 2026): "Preparation of Research paper and submission in a Scopus indexed journal or IEEE conference."
+Status: **direction A chosen by the owner 2026-12-10.** Nothing here has been written or submitted. College requirement (Interim Review 1, 7 to 18 Dec 2026): "Preparation of Research paper and submission in a Scopus indexed journal or IEEE conference."
 
-## 1. Working title and thesis
+## 1. Two papers, one direction
 
-**Working title:** *Confirmation-Gated Business Actions in a Telephony-First Streaming Voice Agent: Design and Evaluation Under Provider and Carrier Constraints.*
+A candid review on 2026-12-10 found the existing evidence descriptive: synthetic prompts, one model configuration, no baselines, no confidence intervals, a missed latency target, and a base paper missing from the repository. The owner chose **direction A**: keep the product and make the paper an empirical study of one measurable question.
 
-**Thesis the evidence supports** (`docs/research/FINAL_RESEARCH_CONCLUSION.md`): a telephony-first asynchronous voice system can combine grounded answers, full-duplex interruption, bounded model-selected tools and confirmation-gated local business writes, while recording the limits of its latency and reliability evidence.
+| Paper | Purpose | Content | Target date |
+|---|---|---|---|
+| **Paper 1 (short system paper)** | Meets the Interim Review 1 requirement honestly | System description plus the existing evidence table in section 3, with every limitation stated. No claim of novelty beyond the design. | Submit by 18 Dec 2026 |
+| **Paper 2 (the research paper)** | The contribution worth publishing | **Confirmation protocols for voice-driven transactions under telephone-quality speech**, from `EXPERIMENT_A_CONFIRMATION_PROTOCOL.md` | Experiments Jan to Feb 2027; draft before the 5 Mar report; venue deadline TBD (IEEE ASLI 2027 closes 21 Apr 2027) |
 
-**What the paper must not claim** (same document, section 9 and `FINAL_METRICS_REGISTRY.md`): sub-500 ms turnaround over PSTN; numerical superiority over the base paper; universal exactly-once semantics; multilingual phone quality; a complete physical-PSTN latency distribution.
+**Paper 2 working title:** *How Strict Should a Voice Agent Be? Confirmation Protocols for Voice-Driven Transactions Under Telephone-Quality Speech.*
+
+**Paper 2 question:** how do exact-phrase, fuzzy, rule-based-intent and read-back confirmation protocols trade unsafe commits against failed legitimate confirmations as speech recognition degrades (narrowband, noise, accented English, Hinglish)?
+
+**Not claimed in either paper** (`FINAL_RESEARCH_CONCLUSION.md` section 9 and `FINAL_METRICS_REGISTRY.md`): sub-500 ms over PSTN; superiority over the base paper; universal exactly-once; multilingual phone quality; a complete physical-PSTN latency distribution.
 
 ## 2. Contributions to state
 
-1. **Architecture:** carrier WebSockets, Silero neural VAD with FlexDuo turn states, STT, FAQ and FAISS retrieval, Groq generation, streaming speech segmentation, TTS and carrier framing, in one single-worker FastAPI service.
-2. **Bounded agent loop:** a tenant-scoped `ToolRegistry` that limits what the model may call.
-3. **Action safety:** staged, then playback-armed, then exact verbal confirmation, then committed local write; duplicate prevention by a conditional SQLite update and uniqueness constraint (`ActionEngine`).
-4. **Honest evaluation method:** four separated evidence classes (real PSTN, live gateway, live-provider loopback, scripted or synthetic) with a metric registry that names what each number does and does not show.
-5. **Product-layer security (Phase 2):** four-tier roles, same-origin protection for cookie sessions, atomic audit trail, outbound-call spend recorded before the carrier is called. Evidence: automated tests only.
+**Paper 2:**
+1. An empirical comparison of confirmation protocols across degradation levels, with paired statistics and Wilson intervals (protocol in `EXPERIMENT_A_CONFIRMATION_PROTOCOL.md`).
+2. A labelled utterance corpus design and an open harness that reproduces every cell.
+3. Evidence that separates simulated, controlled-audio and real-call results.
+
+**Paper 1 (context only, not claimed as novel):** the architecture (carrier WebSockets, Silero VAD with FlexDuo turn states, STT, retrieval, Groq generation, streaming TTS, `ToolRegistry`, `ActionEngine`) and the four-class evidence method.
 
 ## 3. Evidence that exists today (quoted from the registry; not re-run)
 
@@ -46,18 +54,20 @@ Failed attempts stay in the paper; failures are part of the result.
 
 Do not run these without the owner's go-ahead; live calls cost money.
 
-## 5. Paper outline (IEEE conference format, 6 to 8 pages)
+## 5. Paper 2 outline (IEEE conference format, 6 to 8 pages)
 
 1. Abstract and keywords
-2. Introduction: the half-duplex delay problem on telephone lines; contribution list
-3. Related work: speech-to-speech and cascaded voice agents, turn-taking and barge-in, tool-using LLM agents, safe action execution (sources still to be collected; none are cited yet)
-4. System design: media path, VAD and turn states, retrieval, bounded tools
-5. Confirmation-gated actions: state machine, exactly-once conditional write, failure scenarios (the six from OV-037)
-6. Evaluation method: evidence classes and metric definitions
-7. Results: the table in section 3, failures included
-8. Limitations and threats to validity (copied in substance from the conclusion document, section 10)
+2. Introduction: the cost of wrong commits and wrong rejections on phone lines
+3. Related work: dialogue confirmation strategies, ASR error robustness, safe tool use by LLM agents (sources still to be collected; none are cited yet)
+4. System and threat model: where confirmation sits in the call flow (`ActionEngine`, arming, expiry)
+5. Protocols P1 to P5 and the decision rules
+6. Experimental method: corpus, labels, degradation levels, metrics, statistics (from the protocol document)
+7. Results with intervals, including cells where a protocol does badly
+8. Discussion, limitations and threats to validity
 9. Conclusion and future work
 10. References
+
+Paper 1 keeps the earlier outline: architecture, action state machine, evaluation method, the section 3 table, limitations.
 
 ## 6. Venue options, with what was actually checked (2026-12-10)
 
@@ -70,17 +80,18 @@ Do not run these without the owner's go-ahead; live calls cost money.
 
 Whether the college counts a submitted manuscript or requires acceptance is **UNKNOWN**; ask the guide. Verify Scopus indexing of any chosen venue yourself on the Scopus source list before submitting. A journal or conference that is not on the Scopus list does not satisfy the requirement.
 
-## 7. Schedule
+## 7. Schedule (agile; re-planned each sprint)
 
-| Date | Step |
+| When | Step |
 |---|---|
-| Thu 10 Dec | Owner confirms venue and what counts as submitted with the guide; supplies the base paper reference |
-| Fri 11 Dec | Collect 10 to 15 real related-work sources; I write the outline into a draft |
-| Mon 14 Dec | Draft v1 complete (all sections, results from section 3 only) |
-| Tue 15 to Wed 16 Dec | Guide's review; fix numbers against the registry, check every claim has its evidence class |
-| Thu 17 Dec | Format to the venue template; plagiarism and similarity check; final read |
-| **Fri 18 Dec** | **Submit** |
-| Jan to Feb 2027 | Add real-PSTN results if collected; answer reviewer comments |
+| Thu 10 Dec | Owner confirms with the guide the venue for Paper 1, what counts as submitted, and the base paper reference |
+| Fri 11 to Mon 14 Dec | Paper 1 draft v1 from the section 3 evidence only |
+| Tue 15 to Thu 17 Dec | Guide review, number check against the registry, format, similarity check |
+| **Fri 18 Dec** | **Submit Paper 1** |
+| 10 Dec to early Jan | Experiment A stage 1 harness (no spend), protocol sign-off by the guide |
+| Jan | Record the utterance corpus; approve and run the audio degradation and STT passes (needs spend approval) |
+| Early Feb | Analysis, figures, Paper 2 draft |
+| By 5 Mar | Results in the project report; Paper 2 submitted to a venue the guide approves (ASLI 2027 deadline: 21 Apr 2027) |
 
 ## 8. Writing rules
 
