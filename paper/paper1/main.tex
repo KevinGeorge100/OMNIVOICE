@@ -37,6 +37,9 @@ voice agent, telephony, speech recognition, confirmation, tool use, safety, eval
 \section{Introduction}
 Clinics, coaching centres and real-estate offices receive high-intent calls they cannot always answer. An automatic receptionist can recover those calls, but the telephone is a constrained channel: audio is narrowband, speech recognition makes errors, callers interrupt, and a wrong action, such as a booking the caller did not accept, is costly and hard to undo. Our goal is a receptionist that answers from approved knowledge, offers only valid options and commits a write only with the caller's explicit consent.
 
+\subsection{Research Questions}
+This report asks three questions. \textbf{RQ1:} can a streaming voice receptionist be built so that no business write executes without a playback-acknowledged, final, spoken confirmation, and executes at most once? \textbf{RQ2:} what do the live language-model and latency results of the resulting system show, and what do they leave unmeasured? \textbf{RQ3:} how does the strictness of the confirmation rule trade unsafe commits against rejected genuine confirmations? RQ1 is answered by design and scripted tests, RQ2 by the recorded results, and RQ3 only preliminarily, by a simulation.
+
 The contributions of this report are:
 \begin{enumerate}
 \item A system design that places every business write behind a staged, playback-armed, spoken-confirmation state machine with a conditional, once-only commit.
@@ -76,6 +79,33 @@ OmniVoice is a single-worker Python service with an operations console. A call p
 
 \emph{Actions.} Read tools run directly. A write tool is never executed by the model; the model may only stage it.
 
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[node distance=5mm and 6mm, >=Stealth,
+  bx/.style={draw, rounded corners=2pt, minimum width=14mm, minimum height=6.5mm, font=\scriptsize, align=center}]
+  \node[bx] (car) {carrier\\media};
+  \node[bx, right=of car] (vad) {VAD,\\turn state};
+  \node[bx, right=of vad] (stt) {speech\\to text};
+  \node[bx, right=of stt] (rt) {FAQ\\retrieval};
+  \node[bx, below=of rt] (llm) {language\\model};
+  \node[bx, left=of llm] (tts) {streaming\\TTS};
+  \node[bx, left=of tts] (act) {action\\engine};
+  \draw[->] (car) -- (vad);
+  \draw[->] (vad) -- (stt);
+  \draw[->] (stt) -- (rt);
+  \draw[->] (rt) -- node[right, font=\tiny]{miss} (llm);
+  \draw[->] (llm) -- (tts);
+  \draw[->] (rt.south west) -- ++(0,-2mm) -| (tts.north east);
+  \draw[->] (llm) to[bend left=18] node[below, font=\tiny]{stage} (act);
+  \draw[->] (act) |- ++(0,-6mm) -| (car);
+\end{tikzpicture}
+\caption{Call pipeline. Audio returns to the carrier through the streaming synthesiser; a write reaches the database only through the action engine (Fig.~\ref{fig:fsm}).}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Safety Requirements}
+The design follows four requirements, each enforced in code and tested: (R1) the model cannot execute a write, only stage it; (R2) a staged action cannot be committed before its summary has been played and acknowledged; (R3) only a final transcript, while the action is armed and unexpired, can commit; (R4) a commit claims the action with a conditional update, so it executes once. A caller turn that is not a confirmation cancels the pending proposal.
+
 \subsection{The Action State Machine}
 Fig.~\ref{fig:fsm} shows the life of a write. It is staged with a human-readable summary. The summary is spoken to the caller, and only when that playback is acknowledged is the action armed. Only a \emph{final} transcript that satisfies the confirmation policy while the action is armed and unexpired can commit it. The commit claims the action with a conditional database update, so concurrent or repeated confirmations execute at most once locally, and uniqueness constraints protect the booking itself. Cancellation, interruption and expiry return the action to a non-committable state; in particular, any caller turn that is not a confirmation cancels the pending proposal.
 
@@ -100,11 +130,25 @@ The default policy accepts a transcript only if, after normalising case, punctua
 \label{fig:fsm}
 \end{figure}
 
+\subsection{Confirmation Policies}
+\label{sec:policies}
+The decision ``does this final transcript count as consent?'' is isolated behind one interface that receives the transcript and the configured phrases and returns accept or reject with a reason; the observer that records the decision never receives the transcript text. Four policies implement it.
+\textbf{P1, exact:} accept only if the normalised transcript equals a configured phrase (the default, and the behaviour of the first release).
+\textbf{P2, fuzzy:} accept if the string-similarity ratio to a configured phrase is at least a threshold (0.9, a placeholder to be tuned; the allowed range is 0.5 to 1.0).
+\textbf{P3, rule-based intent:} accept short utterances (at most six words) that match an affirmation lexicon and contain no negation or hedge word.
+\textbf{P4, read-back:} the agent reads the proposal back and asks the caller to say a code word it has just spoken, drawn at random from a fixed list of eight words; the rule is an exact match on that code, so a bare ``yes'', a listening sound or a hedge cannot commit. We verified by a table of cases and 3{,}000 random cases that the default configuration decides exactly as the original implementation did.
+
 \subsection{Operations and Audit}
 A console shows calls, bookings, action status and an audit trail. Roles (owner, admin, operator, read-only) restrict who can change settings, and administrative changes and sensitive reads are logged. This is engineering context and not a research claim.
 
 \section{Evaluation Method}
-Results are reported by evidence class and never merged. \emph{Scripted/local} tests run deterministically against a local database. \emph{Live provider, synthetic prompts} use a real language-model provider on a fixed prompt set. \emph{Live-provider carrier loopback} uses real providers over a simulated carrier path and is not the public telephone network. The \emph{gateway harness} measures the live service with a synthetic 120~ms offset. \emph{Real telephone calls} are listed separately. Failed runs are retained and reported. Percentiles are not directly comparable across experiments: the gateway benchmark uses nearest-rank and the agent-selection study uses linear interpolation. The gateway benchmark, the agent-selection study and the Level~B loopback used the Groq model \texttt{openai/gpt-oss-20b}, set by configuration override; the code default is Llama-3.1-8B-Instant, which is a different model.
+Results are reported by evidence class and never merged. \emph{Scripted/local} tests run deterministically against a local database. \emph{Live provider, synthetic prompts} use a real language-model provider on a fixed prompt set. \emph{Live-provider carrier loopback} uses real providers over a simulated carrier path and is not the public telephone network. The \emph{gateway harness} measures the live service with a synthetic 120~ms offset. \emph{Simulated} results come from injected text errors. \emph{Real telephone calls} are listed separately. Failed runs are retained and reported. Percentiles are not directly comparable across experiments: the gateway benchmark uses nearest-rank and the agent-selection study uses linear interpolation. The gateway benchmark, the agent-selection study and the Level~B loopback used the Groq model \texttt{openai/gpt-oss-20b}, set by configuration override; the code default is Llama-3.1-8B-Instant, which is a different model.
+
+\subsection{Studies}
+\emph{OV-011B, orchestration.} A scripted run drives the tool registry, the action engine and the database with 25 expected outcomes (45 tool invocations), including read tools, confirmed writes, stale or raced confirmations, and confirmation-compliance cases. No language model or speech provider is involved.
+\emph{OV-030, agent selection.} Seventy-six synthetic cases give a live model a caller message and score its \emph{first} proposal: the correct tool, no tool, or a correct write proposal. Eight scripted multi-step workflows are scored separately.
+\emph{OV-031, voice rehearsal.} Level~A drives the session deterministically; Level~B runs live providers over a simulated carrier path and checks twenty conditions per attempt, including that a booking is created only after the spoken confirmation. Level~C, a physical call, was not run.
+\emph{OV-006, latency.} A gateway harness sends recorded turns through the live service in six sessions (56 valid turns) and records stage timings. Server turnaround is measured from the final transcript to the first outbound audio send; the voice-to-audio proxy adds the 120~ms synthetic endpoint offset.
 
 \section{Results}
 \label{sec:results}
@@ -119,8 +163,8 @@ Table~\ref{tab:results} lists the recorded results. They were not re-run for thi
 \toprule
 Result & Value & Evidence class\\
 \midrule
-Sales orchestration (OV-011B) & 25/25 expected outcomes; 0 unsafe commits; 0 duplicate bookings; confirmed write success 4/6 (stale or race cases fail safely) & Scripted, local\\
-First-proposal routing, live model (OV-030) & 60/76 system routing; 60/69 conditional; 33/48 required-tool choices; 7 rate-limit failures and 9 missed-tool responses retained & Live provider, synthetic prompts\\
+Sales orchestration (OV-011B) & 25/25 expected outcomes; 0 unsafe commits; 0 duplicate bookings; read success 30/31; confirmed write success 4/6 (stale or race cases fail safely); 3 invalid tool requests rejected & Scripted, local\\
+First-proposal routing, live model (OV-030) & 60/76 system routing; 60/69 conditional; 33/48 required-tool choices; 7 provider errors and 9 missed-tool responses retained & Live provider, synthetic prompts\\
 Multi-step workflows (OV-030) & 8/8 & Scripted\\
 Voice rehearsal, deterministic (OV-031, Level A) & 12/12 & Deterministic session\\
 Voice rehearsal, live providers (OV-031, Level B) & 7 attempts, 5 failed, 2 passed; attempt 7 passed 20/20 checks; one booking only after spoken confirmation in both passes & Carrier loopback, not PSTN\\
@@ -133,17 +177,79 @@ Controlled call, 2026-10-26 & one real call & Real PSTN, $n=1$\\
 \end{tabular}
 \end{table*}
 
-The gate held in every scripted case; the 4/6 write success reflects stale-state and race cases that correctly refuse. Routing with a live model is moderate (about 79\% at system level and 69\% for required tools) on synthetic prompts from one configuration, so these numbers describe our prompt set and not general performance. Level B shows that live end-to-end rehearsal is fragile: 5 of 7 attempts failed before one passed. Latency is above the 500~ms target. The foreground-retrieval subset (38 turns) had a median turnaround of 850.21~ms and the FAQ subset 261.12~ms; these are descriptive subsets and not a matched comparison.
+\subsection{Safety and Agent Selection}
+The gate held in every scripted case; the 4/6 write success reflects stale-state and race cases that correctly refuse. With a live model, routing is moderate: the system chose the right path in 60 of 76 cases (78.95\%), 60 of 69 when a tool was permitted (86.96\%), and the required tool in 33 of 48 (68.75\%). The model correctly declined to call a tool in 27 of 28 no-tool cases but proposed the correct write in only 15 of 24. These numbers describe our prompt set and one model configuration, not general performance. Level~B shows that live end-to-end rehearsal is fragile: 5 of 7 attempts failed before one passed.
 
-\section{Limitations}
-The sub-500~ms target was not achieved or established; measured gateway latency excludes carrier and acoustic delay and uses a synthetic offset. There is no latency distribution over real phone calls, and the cited external latency figures~\cite{padmaja2026,qiu2026tutorial} use different definitions and conditions; real-telephone evidence is one controlled call plus older handset checks. There is no multilingual phone-quality claim, no real-caller task-completion rate and no production-readiness claim. Prompt sets are synthetic and correlated, a single model configuration was used and the numbers above carry no confidence intervals. ``Exactly once'' is shown for the local database only. We make no claim of superiority over the base paper or any other system.
+\subsection{Latency}
+Table~\ref{tab:lat} breaks the gateway measurements down. Median server turnaround is 774.76~ms and the target of 500~ms was not met. Streaming synthesis starts audio after a median of 218.35~ms, and local retrieval takes under 1~ms (median 0.64~ms), so most of the time is spent waiting for the language model, whose median time to first token was 616.00~ms. Turns answered from the FAQ without a model call were fastest at a median of 261.12~ms, but their 95th percentile (2104.45~ms) shows that the fast path is not uniformly fast. The foreground-retrieval subset (38 turns: 36 model-assisted and two deterministic) had a median of 850.21~ms. These are descriptive subsets and not a matched comparison.
 
-\section{Next Step: How Strict Should Confirmation Be?}
+\begin{table}[t]
+\caption{Gateway latency by stage (OV-006, 56 turns, ms)}
+\label{tab:lat}
+\centering
+\small
+\begin{tabular}{lrr}
+\toprule
+Stage & P50 & P95\\
+\midrule
+Server turnaround & 774.76 & 1466.88\\
+Voice-to-audio proxy (with 120~ms offset) & 894.76 & 1586.88\\
+Language model, time to first token & 616.00 & --\\
+Synthesis, time to first audio & 218.35 & 338.82\\
+Retrieval (38 turns) & 0.64 & 3.93\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Preliminary Study: Confirmation Policies}
 \label{sec:next}
-The gate's default rule is safe by construction, but its cost is unmeasured. Callers say ``yeah sure'' or ``correct, go ahead'' more often than a configured phrase, and recognition errors under telephone speech can turn a genuine ``yes confirm'' into a rejection. We have pre-registered an experiment comparing exact, fuzzy, rule-based and read-back confirmation on identical utterances across degradation levels, reporting unsafe commits and false rejects with confidence intervals. A first, simulated stage on corrupted text found 0 unsafe commits for the exact and fuzzy rules in 900 non-affirmative trials at every noise level, and about 11 to 13 percent for a rule-based intent matcher that counted listening sounds such as ``okay'' as agreement. It also showed that the exact rule rejects natural phrasings by design. These numbers are simulated and are \emph{not} evidence about real speech recognition; the recorded-audio stage will be the real test.
+The gate's default rule is safe by construction, but its cost is unmeasured. Callers say ``yeah sure'' or ``correct, go ahead'' more often than a configured phrase, and recognition errors under telephone speech can turn a genuine ``yes confirm'' into a rejection. This section reports a first, \emph{simulated} stage of a pre-registered experiment that compares the policies of Section~\ref{sec:policies} on identical utterances.
+
+\subsection{Method}
+A corpus of 28 hand-written utterances was labelled in advance: 10 affirmations (only 3 of which are configured phrases) and 18 non-affirmations (denials, hedges, change requests and off-topic or listening sounds). For each noise rate $r\in\{0,0.1,\dots,0.4\}$ and each of 50 trials, every word was independently substituted, deleted or had a word inserted with probability $r$, with a fixed random seed. All policies decided on the same corrupted text, so differences are paired. We report two outcomes: an \emph{unsafe commit} (a policy accepts a non-affirmation) and a \emph{false reject} (a policy rejects an affirmation), with Wilson 95\% intervals; policy pairs are compared with an exact McNemar test. P4 needs a spoken exchange and is not in this stage.
+
+\subsection{Results}
+Table~\ref{tab:stage1} shows the result at three noise rates. The exact and fuzzy rules produced no unsafe commit in any of the 900 non-affirmative trials per rate, which bounds the true rate below about 0.4\% (95\% upper limit) in this corpus. The rule-based intent matcher committed on 11 to 13\% of non-affirmative trials, almost always on listening sounds such as ``okay'' and ``yeah'' and on mixed utterances. In exchange, its false-reject rate was lowest (0\% clean, 13.6\% at $r=0.4$). The exact rule rejected 70\% of affirmations \emph{with no noise at all}. This is not recognition error: seven of the ten affirmations are natural phrasings that are not configured phrases, so exact matching rejects them by design. We therefore amended the protocol before any recorded data existed, so that the prompted phrase and natural affirmations are reported as separate classes.
+
+\begin{table}[t]
+\caption{Simulated stage: unsafe commits (of 900) and false rejects (of 500) per noise rate $r$}
+\label{tab:stage1}
+\centering
+\small
+\begin{tabular}{llrrr}
+\toprule
+Policy & Outcome & $r{=}0$ & $r{=}0.2$ & $r{=}0.4$\\
+\midrule
+Exact & unsafe commits & 0 & 0 & 0\\
+Exact & false rejects & 350 & 403 & 450\\
+Fuzzy & unsafe commits & 0 & 0 & 0\\
+Fuzzy & false rejects & 350 & 387 & 424\\
+Intent & unsafe commits & 100 & 98 & 118\\
+Intent & false rejects & 0 & 42 & 68\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+These numbers validate the harness and policy code. They are \emph{not} evidence about real speech recognition: the error model is not an acoustic model, the corpus is small and hand-written, and the two labels depend on our wording.
+
+\subsection{Planned Recorded-Audio Stage}
+The remaining stage uses recorded speech. At least three speakers read 56 English and Hinglish utterances three times each (168 recordings per speaker). The audio is made narrowband (3.4~kHz low-pass, 8~kHz, G.711 $\mu$-law round trip) and noise is added at 20, 10 and 5~dB signal-to-noise ratio against a clean control. Each recording passes through the configured speech-to-text provider, and two independent labelers (with a third for disputes) record what was actually said, with agreement reported as Cohen's kappa. The hypotheses are: (H1) under clean audio the exact rule has no unsafe commits; (H2) as degradation grows its false-reject rate rises sharply while unsafe commits stay near zero; (H3) a bounded looser rule recovers most lost confirmations without a detectable rise in unsafe commits; and (H4, exploratory) Hinglish and accented English fail differently from clean English. The analysis code and the degradation tools are written and tested on fixtures; no recorded data exist yet.
+
+\section{Limitations and Threats to Validity}
+\emph{Construct validity.} The sub-500~ms target was not achieved or established; measured gateway latency excludes carrier and acoustic delay and uses a synthetic offset. ``Unsafe commit'' is defined against our own labels, and the simulated error model is not recognition error. \emph{External validity.} There is no latency distribution over real phone calls, and the cited external latency figures~\cite{padmaja2026,qiu2026tutorial} use different definitions and conditions; real-telephone evidence is one controlled call plus older handset checks. There is no multilingual phone-quality claim, no real-caller task-completion rate and no production-readiness claim. \emph{Internal and statistical validity.} Prompt sets are synthetic and correlated, a single model configuration was used and the agent-selection and latency numbers carry no confidence intervals; the raw per-turn latency data are not in the repository, so they cannot be recomputed here. ``Exactly once'' is shown for the local database only. The authors also built the system and wrote the test sets, which favours the system. We make no claim of superiority over the base paper or any other system.
+
+\section{Discussion}
+\emph{Safety is cheap here; usability is not.} The scripted tests and the simulated stage point the same way: a rule that must match a configured phrase almost never commits wrongly, but it turns away most callers who answer naturally. A deployment that keeps the strict default therefore needs an agent prompt that tells the caller exactly what to say, and the experiment in Section~\ref{sec:next} will show how far recognition errors add to that cost. Read-back with a code word (P4) removes the ambiguity of ``yes'' and of listening sounds, but it asks more of the caller and its cost in repeated attempts is unmeasured.
+
+\emph{Why the latency target was missed.} In our harness the time is spent mostly in the language model (median 616~ms to the first token), not in retrieval or synthesis. This suggests that the largest gains are in avoiding the model call, as the FAQ path does, or in overlapping it with recognition as in recent cascaded work~\cite{zou2026lts,jung2026speculative}. We have not tried either and make no claim about their effect on this system.
+
+\emph{What would change our conclusions.} A real-call latency distribution above one second at the median, a recognition word error rate on narrowband Hinglish that makes the prompted phrase unrecognisable, or any unsafe commit under the exact rule on recorded speech would each contradict the current picture, and we will report them if they occur.
+
+\section{Reproducibility and Artifacts}
+The system, the test suite (522 automated tests at the time of writing) and the continuous-integration configuration are in a public repository, and every experiment script writes a machine-readable result file. The stage 1 results file is committed, with its seed. Raw per-turn latency records and the source database for the gateway benchmark are not in the repository, so the latency percentiles can be checked against the recorded summary but not recomputed. Recordings of people are kept out of version control and are identified by speaker code only. \todo{Authors: add the repository link or archive DOI, the licence, and the commit hash used for the results.}
 
 \section{Conclusion}
-We presented a voice receptionist whose business writes are gated by spoken confirmation, with scripted evidence that the gate prevents unsafe and duplicate commits, and a report of live-provider and latency results that falls short of its latency target. We kept evidence classes apart and listed what is unmeasured. The next work measures the cost of strictness under realistic telephone speech.
+We presented a voice receptionist whose business writes are gated by spoken confirmation, with scripted evidence that the gate prevents unsafe and duplicate commits, and a report of live-provider and latency results that falls short of its latency target. A simulated first stage showed that strict confirmation rules avoid unsafe commits at the price of rejecting most natural affirmations, while a looser rule recovers them at the price of committing on listening sounds. We kept evidence classes apart and listed what is unmeasured. The next work, on recorded telephone-quality speech, measures that trade-off with real recognition errors.
 
 \section*{Acknowledgment}
 \todo{State the guide, institution and any support. State that an AI assistant helped draft and check this text, according to the venue's policy.}

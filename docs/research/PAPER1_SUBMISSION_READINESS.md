@@ -1,6 +1,6 @@
 # Paper 1 submission-readiness checklist (2026-12-10)
 
-Source: `paper/paper1/main.tex` (IEEEtran). Compiles to 4 pages with BibTeX, no warnings. Status key: DONE, OWNER (the authors must supply), OPEN.
+Source: `paper/paper1/main.tex` (IEEEtran). Compiles to 6 pages with BibTeX, no warnings (OV-070). Status key: DONE, OWNER (the authors must supply), OPEN.
 
 | # | Item | Status | Note |
 |---|---|---|---|

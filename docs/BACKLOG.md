@@ -86,6 +86,7 @@ Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` 
 | **OV-067** | Pluggable confirmation policy (`omnivoice/confirmation.py`): exact (default, unchanged), fuzzy, rule-based intent; per-decision observer without caller text; `CONFIRMATION_PROTOCOL` setting | Research/Core | P0 | **Done on branch** (default behaviour proven identical by table and 3,000 random cases) | OV-062 |
 | **OV-068** | P4 read-back with a spoken code word: `readback` policy, per-proposal code word in the session prompt, `affirm_code` recording class; default path unchanged | Research/Core | P0 | **Done on branch** | OV-067 |
 | **OV-069** | Paper 1: verified references (`docs/research/REFERENCES_VERIFIED.md`), related work, base-paper positioning, wording fixes from the Drive evidence audit, submission-readiness checklist | Research | P0 | **Done on branch**; owner items remain (authors, venue, similarity report, model-name confirmation) | OV-058 |
+| **OV-070** | Paper 1 expanded to 6 pages (IEEEtran): research questions, safety requirements, architecture figure, confirmation policies, per-study method, latency table, simulated stage 1 study with table, planned stage 2, discussion, threats to validity, reproducibility | Research | P0 | **Done on branch**; authors, venue, repository link and AI disclosure still owner items | OV-069 |
 
 ## Detailed Backlog Items
 
