@@ -92,6 +92,7 @@ Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` 
 | **OV-074** | Paper 1 fault-injection section (RQ4, 2 contributions, abstract, limits); review deck slide 10; PROJECT_STATUS and handoff docs updated | Research | P0 | **Done on branch** | OV-073 |
 | **OV-075** | Console live-calls polling fallback: if the event stream delivers nothing within 6 s (e.g. Cloudflare quick tunnels buffer SSE), poll `calls?status=active` every 5 s and say so in the status label; stops when the stream delivers. New `tests/browser_live_fallback.py` (stalled-stream test + healthy-stream control), added to gate 4 | Product | P2 | **Done on branch**; tested locally, synthetic data; real tunnel not re-tested after the change | OV-074 |
 | **OV-076** | Status docs brought up to date for OV-074/075 (PROJECT_STATUS, handoff 01); local evaluator one-page summary prepared for Review 1 (git-ignored review kit) | Docs | P1 | **Done on branch** | OV-075 |
+| **OV-077** | Niche positioning: clinic / outpatient appointment booking (owner decision 2026-12-13). `docs/PRODUCT_NICHE_CLINIC.md` (scope, built vs planned, safety/privacy position, hypothesis H-clinic, agile validation plan); Paper 1 introduction names the clinic application; review deck and summary re-framed. **Positioning only; no code change** | Product | P1 | **Done on branch**; appointment tools, emergency redirect, clinic corpus = January sprint (needs owner scope approval) | OV-076 |
 
 ## Detailed Backlog Items
 
