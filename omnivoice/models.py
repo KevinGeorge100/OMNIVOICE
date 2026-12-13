@@ -25,6 +25,7 @@ class TenantInput(BaseModel):
     timezone: str = "Asia/Kolkata"
     greeting: str = Field(min_length=1, max_length=400)
     instructions: str = Field(default="", max_length=3000)
+    vertical: Literal["sales", "clinic"] = "sales"
     confirmation_phrases: list[str] = Field(
         default_factory=lambda: ["yes confirm", "i confirm", "yes please proceed"]
     )
@@ -68,6 +69,24 @@ class SalesLeadInput(BaseModel):
     status: str = Field(default="new", min_length=1, max_length=40)
     source: str = Field(default="operator", min_length=1, max_length=40)
     notes: str = Field(default="", max_length=240)
+
+
+class DoctorInput(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    department: str = Field(min_length=1, max_length=60)
+
+
+class AppointmentSlotInput(BaseModel):
+    doctor_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    start_at: datetime
+    end_at: datetime
+
+    @model_validator(mode="after")
+    def ordered_with_timezone(self):
+        if (self.start_at.tzinfo is None or self.end_at.tzinfo is None
+                or self.end_at <= self.start_at):
+            raise ValueError("Slots require ordered timezone-aware datetimes")
+        return self
 
 
 class DemoSlotInput(BaseModel):

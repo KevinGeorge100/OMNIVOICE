@@ -35,13 +35,16 @@ from fastapi.staticfiles import StaticFiles
 from pypdf import PdfReader
 
 from .actions import ActionEngine, validate_public_url, validate_tool
+from .appointments import AppointmentService, register_appointment_tools
 from .capacity import Capacity
 from .config import Settings
 from .confirmation import get_policy
 from .events import TenantEvents
 from .models import (
+    AppointmentSlotInput,
     DemoSlotInput,
     DialInput,
+    DoctorInput,
     FAQInput,
     LineInput,
     LoginInput,
@@ -130,6 +133,8 @@ def create_app(settings=None, *, research_client=None):
         register_business_profile(services.tool_registry)
         services.sales = SalesService(services.store)
         register_sales_tools(services.tool_registry, services.sales)
+        services.appointments = AppointmentService(services.store)
+        register_appointment_tools(services.tool_registry, services.appointments)
         services.llm = Groq(settings, services.http, capacity=services.capacity)
         try:
             services.research = ResearchObserver.from_settings(
@@ -808,6 +813,42 @@ def create_app(settings=None, *, research_client=None):
         )
         return {"id": slot_id}
 
+    @app.get("/api/tenants/{tenant_id}/doctors")
+    async def list_clinic_doctors(tenant=Depends(tenant_access)):
+        return await services.store.rows(
+            "SELECT id,name,department FROM doctors WHERE tenant_id=? AND active=1 ORDER BY department,name",
+            (tenant["id"],),
+        )
+
+    @app.post("/api/tenants/{tenant_id}/doctors", status_code=201)
+    async def create_clinic_doctor(body: DoctorInput, tenant=Depends(tenant_operator)):
+        limit_api("sales_write", tenant["id"], 30)
+        return {"id": await services.appointments.add_doctor(tenant["id"], body.name, body.department)}
+
+    @app.post("/api/tenants/{tenant_id}/appointment-slots", status_code=201)
+    async def create_appointment_slot(body: AppointmentSlotInput, tenant=Depends(tenant_operator)):
+        limit_api("sales_write", tenant["id"], 30)
+        try:
+            slot_id = await services.appointments.add_slot(
+                tenant["id"], body.doctor_id, body.start_at.isoformat(), body.end_at.isoformat(),
+            )
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "That doctor already has a slot at this time") from None
+        except ValueError:
+            raise HTTPException(404, "Doctor not found") from None
+        return {"id": slot_id}
+
+    @app.get("/api/tenants/{tenant_id}/appointments")
+    async def list_appointments(tenant=Depends(tenant_access)):
+        return await services.store.rows(
+            "SELECT a.id,a.call_id,a.patient_name,d.name AS doctor,d.department,s.start_at,s.end_at,"
+            "a.status,a.created_at FROM appointments a "
+            "JOIN appointment_slots s ON s.id=a.slot_id AND s.tenant_id=a.tenant_id "
+            "JOIN doctors d ON d.id=s.doctor_id AND d.tenant_id=s.tenant_id "
+            "WHERE a.tenant_id=? ORDER BY s.start_at DESC LIMIT 100",
+            (tenant["id"],),
+        )
+
     @app.post("/api/tenants/{tenant_id}/documents", status_code=201)
     async def document(
         file: UploadFile = File(...), tenant=Depends(tenant_manager), actor: str = Depends(acting),
@@ -1070,6 +1111,16 @@ def create_app(settings=None, *, research_client=None):
 
     @app.get("/api/tenants/{tenant_id}/bookings")
     async def bookings(tenant=Depends(tenant_access)):
+        if (tenant.get("config") or {}).get("vertical") == "clinic":
+            # Same shape as sales bookings so the console panel renders appointments unchanged.
+            return await services.store.rows(
+                "SELECT a.id,a.call_id,NULL AS lead_id,a.patient_name||' with '||d.name AS lead_name,"
+                "a.slot_id,s.start_at,s.end_at,a.status,a.created_at FROM appointments a "
+                "JOIN appointment_slots s ON s.id=a.slot_id AND s.tenant_id=a.tenant_id "
+                "JOIN doctors d ON d.id=s.doctor_id AND d.tenant_id=s.tenant_id "
+                "WHERE a.tenant_id=? ORDER BY a.created_at DESC LIMIT 100",
+                (tenant["id"],),
+            )
         return await services.store.rows(
             "SELECT b.id,b.call_id,b.lead_id,l.name AS lead_name,b.slot_id,"
             "s.start_at,s.end_at,b.status,b.created_at "

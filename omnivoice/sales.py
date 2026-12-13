@@ -191,6 +191,7 @@ def register_sales_tools(registry, sales):
         {"type": "object", "properties": {"identifier": identifier}, "additionalProperties": False},
         "read", "local", registry.timeout_ms, handler=sales.lookup_lead,
         reset_state=("lead_id", "lead_name"),
+        vertical="sales",
     ))
     registry.register(ToolDefinition(
         "check_demo_slots", "Return nearest upcoming available demo slots for this tenant; optional ISO date and time preference filter.",
@@ -200,6 +201,7 @@ def register_sales_tools(registry, sales):
         }, "additionalProperties": False},
         "read", "local", registry.timeout_ms, handler=sales.check_demo_slots,
         reset_state=("offered_slots", "offered_slot_details"),
+        vertical="sales",
     ))
     registry.register(ToolDefinition(
         "schedule_demo", "Book a previously offered slot for a resolved lead. Requires explicit confirmation.",
@@ -207,6 +209,7 @@ def register_sales_tools(registry, sales):
          "required": ["lead_id", "slot_id"], "additionalProperties": False},
         "write", "local", registry.timeout_ms, confirmation_required=True,
         stage_validator=sales.validate_schedule,
+        vertical="sales",
     ))
     registry.register(ToolDefinition(
         "create_followup", "Save a bounded follow-up note for a resolved lead. Requires explicit confirmation.",
@@ -215,6 +218,7 @@ def register_sales_tools(registry, sales):
          "required": ["lead_id", "note"], "additionalProperties": False},
         "write", "local", registry.timeout_ms, confirmation_required=True,
         stage_validator=sales.validate_followup,
+        vertical="sales",
     ))
     registry.actions.register_local_write("schedule_demo", sales.schedule_demo)
     registry.actions.register_local_write("create_followup", sales.create_followup)

@@ -46,11 +46,11 @@ One-line pitch: *the voice agent that never books the wrong appointment, and can
 | Operations console, roles, audit, call history | **Built** |
 | Four confirmation policies (exact, fuzzy, intent, read-back) | **Built**; Experiment A stage 1 simulated, recorded stage pending |
 | Failure-layer attribution and fault-injection harness | **Built**, synthetic |
-| Appointment domain: departments, doctors, per-doctor slots | **Not built.** Today's tools are the generic sales tools (lead lookup, demo slots, `schedule_demo`). |
-| Reschedule and cancel appointment tools | **Not built** |
-| Patient identification (caller number versus stated name, relative booking) | **Not built; design needed** |
-| Read-back of doctor, date and time as the confirmation content (policy P4 applied to appointments) | Policy exists; appointment wording **not built** |
-| Emergency redirect and human hand-off | **Not built** |
+| Appointment domain: departments, doctors, per-doctor slots | **Built (OV-078), unit/integration tested on synthetic data.** Tables `doctors`, `appointment_slots`, `appointments`, `callback_requests`; tools visible only to tenants with `vertical: clinic`. |
+| Reschedule and cancel appointment tools | **Built (OV-078)**, atomic, confirmation-gated, tested incl. a two-call race. |
+| Patient identification (caller number versus stated name, relative booking) | **Partly built:** appointments are found by a contact reference the caller states; no caller-ID matching, no relative-booking rules. Design still needed. |
+| Read-back of doctor, date and time as the confirmation content (policy P4 applied to appointments) | **Built (OV-078):** the staged summary names patient, doctor, department, date and time; tested. Whether it lowers unsafe commits (H-clinic) is **untested**. |
+| Emergency redirect | **Built (OV-078) as a fixed keyword safety net, not triage:** conservative phrase list, fixed spoken reply naming 112, only for clinic tenants, unit-tested. No human hand-off (no transfer tool). Coverage of real caller language is **UNKNOWN**; no Hindi/Malayalam phrases. |
 | Clinic-specific Experiment A corpus (names, doctors, dates, times) | **Not built** |
 | Malayalam or Hindi | **No claim.** Not validated. |
 | Real clinic, real patients, real appointment systems | **None** |

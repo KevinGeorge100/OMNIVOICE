@@ -36,6 +36,9 @@ class ToolDefinition:
     confirmation_required: bool = False
     stage_validator: ReadHandler | None = None
     reset_state: tuple[str, ...] = ()
+    # None = available to every tenant; otherwise only to tenants whose config "vertical" matches.
+    # Tenants without a vertical are "sales", so existing tenants keep exactly the tools they had.
+    vertical: str | None = None
 
     def __post_init__(self):
         if not self.name or not self.description or self.timeout_ms < 1:
@@ -103,7 +106,12 @@ class ToolRegistry:
         return list(self._local.values())
 
     async def _definitions(self, tenant_id: str) -> dict[str, ToolDefinition]:
-        definitions = dict(self._local)
+        tenant = await self.store.tenant(tenant_id)
+        vertical = ((tenant or {}).get("config") or {}).get("vertical", "sales")
+        definitions = {
+            name: item for name, item in self._local.items()
+            if item.vertical is None or item.vertical == vertical
+        }
         for item in await self.actions.tools(tenant_id):
             name = item["name"]
             if name in definitions:

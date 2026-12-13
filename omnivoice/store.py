@@ -64,6 +64,30 @@ CREATE TABLE IF NOT EXISTS followups (
  status TEXT NOT NULL, created_at REAL NOT NULL,
  FOREIGN KEY(tenant_id, lead_id) REFERENCES leads(tenant_id, id));
 CREATE INDEX IF NOT EXISTS followups_tenant_lead ON followups(tenant_id, lead_id);
+CREATE TABLE IF NOT EXISTS doctors (
+ id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id),
+ name TEXT NOT NULL, department TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+ created_at REAL NOT NULL, UNIQUE(tenant_id, id));
+CREATE INDEX IF NOT EXISTS doctors_tenant_department ON doctors(tenant_id, department);
+CREATE TABLE IF NOT EXISTS appointment_slots (
+ id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id),
+ doctor_id TEXT NOT NULL, start_at TEXT NOT NULL, end_at TEXT NOT NULL,
+ status TEXT NOT NULL CHECK(status IN ('available','booked')),
+ created_at REAL NOT NULL, UNIQUE(tenant_id, id), UNIQUE(tenant_id, doctor_id, start_at),
+ FOREIGN KEY(tenant_id, doctor_id) REFERENCES doctors(tenant_id, id));
+CREATE INDEX IF NOT EXISTS appointment_slots_tenant_date ON appointment_slots(tenant_id, start_at, status);
+CREATE TABLE IF NOT EXISTS appointments (
+ id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id),
+ slot_id TEXT NOT NULL, patient_name TEXT NOT NULL, patient_ref TEXT NOT NULL,
+ call_id TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('booked','cancelled')),
+ created_at REAL NOT NULL, updated_at REAL NOT NULL,
+ FOREIGN KEY(tenant_id, slot_id) REFERENCES appointment_slots(tenant_id, id));
+CREATE UNIQUE INDEX IF NOT EXISTS appointments_one_active_per_slot ON appointments(slot_id) WHERE status='booked';
+CREATE INDEX IF NOT EXISTS appointments_tenant_ref ON appointments(tenant_id, patient_ref);
+CREATE TABLE IF NOT EXISTS callback_requests (
+ id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id),
+ patient_name TEXT NOT NULL, patient_ref TEXT NOT NULL, note TEXT NOT NULL,
+ call_id TEXT NOT NULL, status TEXT NOT NULL, created_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS users (
  id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
  password_hash TEXT NOT NULL, role TEXT NOT NULL, created REAL NOT NULL);

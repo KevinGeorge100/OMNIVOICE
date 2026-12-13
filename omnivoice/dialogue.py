@@ -178,9 +178,19 @@ def build_system_prompt(
         f"The business local date is {local_now.date().isoformat()} ({zone_name}). "
         "Resolve relative weekday requests against that date; ask if the intended date is unclear. "
         "the server requires explicit caller confirmation for writes. "
-        "When a caller asks to book a previously offered slot for a resolved lead, call "
-        "schedule_demo to stage it; the server will speak the confirmation prompt. "
-        "Do not ask for write confirmation yourself before staging. "
+        + (
+            "You are the telephone appointment desk of a clinic. Never give medical advice, diagnosis or "
+            "triage; for anything urgent tell the caller to call emergency services on 112. "
+            "To book, first offer real slots with check_appointment_slots, then ask the patient's name and a "
+            "contact number and call book_appointment with an offered slot. To cancel or move an "
+            "appointment, find it with find_appointment first, then call cancel_appointment or "
+            "reschedule_appointment. Use request_callback for anything you cannot do. The server speaks the "
+            "confirmation prompt, including doctor, date and time. "
+            if config.get("vertical") == "clinic" else
+            "When a caller asks to book a previously offered slot for a resolved lead, call "
+            "schedule_demo to stage it; the server will speak the confirmation prompt. "
+        )
+        + "Do not ask for write confirmation yourself before staging. "
         "If only part of the answer is supported, say the supported part and identify the missing part once. "
         "If the fact is absent, acknowledge it briefly and offer only a genuinely available topic or tool. "
         "Do not ask which organization, plan or program when the requested fact is absent for all of them. "

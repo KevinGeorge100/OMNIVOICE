@@ -19,6 +19,7 @@ from .dialogue import (
     unsupported_action_reply,
 )
 from .duplex import CancelReason, FlexDuo, is_control_halt, normalize
+from .emergency import URGENT_REPLY, is_urgent
 from .providers import GnaniSTT, GnaniTTS, SarvamSTT, SarvamTTS, select_speech_provider
 from .resilience import ProviderError
 from .speech import SpeechSegmenter, normalize_speech
@@ -386,7 +387,7 @@ class CallSession:
                 try:
                     if registry:
                         definition = await registry.resolve(self.tenant["id"], item["name"])
-                        if definition.kind != "read" or item["name"] in {"lookup_lead", "check_demo_slots"}:
+                        if definition.kind != "read" or item["name"] in {"lookup_lead", "check_demo_slots"} or definition.reset_state:
                             return
                         started_tool = time.perf_counter()
                         try:
@@ -664,6 +665,14 @@ class CallSession:
                         )
                 if confirmed["status"] == "committed" and confirmed.get("tool_name") == "schedule_demo":
                     message = "Done. Your demo is booked."
+                elif confirmed["status"] == "committed" and confirmed.get("tool_name") == "book_appointment":
+                    message = "Done. Your appointment is booked."
+                elif confirmed["status"] == "committed" and confirmed.get("tool_name") == "cancel_appointment":
+                    message = "Done. Your appointment is cancelled."
+                elif confirmed["status"] == "committed" and confirmed.get("tool_name") == "reschedule_appointment":
+                    message = "Done. Your appointment has been moved."
+                elif confirmed["status"] == "committed" and confirmed.get("tool_name") == "request_callback":
+                    message = "Done. The clinic team will call you back."
                 elif confirmed["status"] == "committed" and confirmed.get("tool_name") == "create_followup":
                     message = "Done. I saved the follow-up."
                 elif confirmed["status"] == "committed":
@@ -671,6 +680,9 @@ class CallSession:
                 elif (isinstance(confirmed.get("result"), dict)
                       and confirmed["result"].get("error_code") == "slot_unavailable"):
                     message = "Sorry, that slot is no longer available. Please choose another time."
+                elif (isinstance(confirmed.get("result"), dict)
+                      and confirmed["result"].get("error_code") == "appointment_unavailable"):
+                    message = "I could not find that appointment any more. Please ask the clinic team."
                 elif confirmed["status"] == "failed":
                     message = "I couldn't complete that request. Please try another option."
                 else:
@@ -687,6 +699,14 @@ class CallSession:
             self.history.append({"role": "user", "content": text})
             history_pushed = True
             self.history = self.history[-20:]
+            if self.config.get("vertical") == "clinic" and is_urgent(text):
+                metric["path"] = "urgent_redirect"
+                metric["agent_response"] = URGENT_REPLY
+                metric.update(knowledge_status="grounded", limitation_used=False, clarification_requested=False)
+                await self.say(URGENT_REPLY, metric=metric)
+                self.history.append({"role": "assistant", "content": URGENT_REPLY})
+                self.history = self.history[-20:]
+                return
             if await self._marked_demo_sales_turn(text, metric):
                 return
             answer, cache_type, elapsed = await self.services.knowledge.fast_answer(self.tenant["id"], text)
@@ -915,6 +935,7 @@ class CallSession:
                 cache_valid = (
                     fresh and definition and definition.kind == "read"
                     and call["name"] not in {"lookup_lead", "check_demo_slots"}
+                    and not definition.reset_state
                     and Draft202012Validator(definition.input_schema).is_valid(arguments)
                     and (
                         definition.output_schema is None
