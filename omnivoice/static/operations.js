@@ -9,6 +9,12 @@ let liveCalls = new Map();
 let liveController = null;
 let liveKey = "";
 let liveRetry = null;
+let liveSilence = null;
+let livePoll = null;
+// Some proxies (for example Cloudflare quick tunnels) accept the event stream but never
+// deliver its bytes. If nothing arrives soon after connecting, fall back to polling.
+const LIVE_SILENCE_MS = 6000;
+const LIVE_POLL_MS = 5000;
 let historyDebounce = null;
 let historyRequestId = 0;
 let actionFilter = "all";
@@ -426,10 +432,52 @@ function setLiveConnectionStatus(label) {
 function disconnectLiveStream() {
   if (liveController) liveController.abort();
   if (liveRetry) clearTimeout(liveRetry);
+  stopLivePolling();
   liveController = null;
   liveRetry = null;
   liveKey = "";
   setLiveConnectionStatus("Disconnected");
+}
+
+function stopLivePolling() {
+  if (liveSilence) clearTimeout(liveSilence);
+  if (livePoll) clearInterval(livePoll);
+  liveSilence = null;
+  livePoll = null;
+}
+
+function refreshAfterCallEnd() {
+  return Promise.all([api(route("calls?limit=25")), api(route("analytics"))]).then(([recent, analytics]) => {
+    calls = recent;
+    operationAnalytics = analytics;
+    historyRows = recent;
+    historyOffset = recent.length;
+    historyHasMore = recent.length === 25;
+    renderOperations();
+  }).catch(error => notify(error.message));
+}
+
+async function pollLiveCalls(key) {
+  if (liveKey !== key) return;
+  try {
+    const active = await api(route("calls?status=active&limit=100"));
+    if (liveKey !== key || !livePoll) return;
+    const next = new Map(active.map(call => [call.id, call]));
+    const ended = [...liveCalls.keys()].some(id => !next.has(id));
+    liveCalls = next;
+    renderLiveCalls();
+    renderOverviewOperations();
+    if (ended) refreshAfterCallEnd();
+  } catch (error) {
+    if (liveKey === key) setLiveConnectionStatus("Polling · retrying");
+  }
+}
+
+function startLivePolling(key) {
+  if (livePoll || liveKey !== key) return;
+  setLiveConnectionStatus("Polling every 5 s · live stream unavailable");
+  livePoll = setInterval(() => pollLiveCalls(key), LIVE_POLL_MS);
+  pollLiveCalls(key);
 }
 
 function connectLiveStream() {
@@ -441,19 +489,23 @@ function connectLiveStream() {
   const controller = new AbortController();
   liveController = controller;
   setLiveConnectionStatus("Connecting");
+  liveSilence = setTimeout(() => startLivePolling(key), LIVE_SILENCE_MS);
   (async () => {
     try {
       const liveHeaders = token === "__omnivoice_cookie__" ? {} : { Authorization: `Bearer ${token}` };
       const response = await fetch(route("events"), { headers: liveHeaders, signal: controller.signal, cache: "no-store" });
       if (response.status === 401 || response.status === 404) throw new Error("Authentication required");
       if (!response.ok || !response.body) throw new Error(`Event stream unavailable (${response.status})`);
-      setLiveConnectionStatus("Connected · single worker");
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
+        if (liveKey === key) {
+          stopLivePolling();
+          setLiveConnectionStatus("Connected · single worker");
+        }
         buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
         let boundary;
         while ((boundary = buffer.indexOf("\n\n")) >= 0) {
@@ -467,6 +519,7 @@ function connectLiveStream() {
     } catch (error) {
       if (!controller.signal.aborted) setLiveConnectionStatus(error.message === "Authentication required" ? "Unauthorized" : "Reconnecting");
       if (error.message === "Authentication required") return;
+      if (!controller.signal.aborted) startLivePolling(key);
     }
     if (!controller.signal.aborted && liveKey === key) {
       liveController = null;
@@ -480,14 +533,7 @@ function handleLiveEvent(type, event) {
   if (type === "call.turn" && liveCalls.has(event.id)) liveCalls.set(event.id, { ...liveCalls.get(event.id), ...event });
   if (type === "call.ended") {
     liveCalls.delete(event.id);
-    Promise.all([api(route("calls?limit=25")), api(route("analytics"))]).then(([recent, analytics]) => {
-      calls = recent;
-      operationAnalytics = analytics;
-      historyRows = recent;
-      historyOffset = recent.length;
-      historyHasMore = recent.length === 25;
-      renderOperations();
-    }).catch(error => notify(error.message));
+    refreshAfterCallEnd();
   }
   renderLiveCalls();
   renderOverviewOperations();

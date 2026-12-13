@@ -81,6 +81,11 @@ if ($LASTEXITCODE -ne 0) {
     Write-Error "GATE 4 FAILED: Browser E2E check failed."
     exit $LASTEXITCODE
 }
+& $VenvPython tests/browser_live_fallback.py
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "GATE 4 FAILED: Live-call polling fallback check failed."
+    exit $LASTEXITCODE
+}
 & $VenvPython tests/browser_account_check.py
 if ($LASTEXITCODE -ne 0) {
     Write-Error "GATE 4 FAILED: Browser account sign-in check failed."

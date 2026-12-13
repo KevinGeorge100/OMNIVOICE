@@ -90,6 +90,7 @@ Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` 
 | **OV-072** | Paper 1 author block (Kevin George, CSE, Amal Jyothi College of Engineering) and acknowledgment with AI-use statement; email, guide co-authorship and statement wording still owner decisions | Research | P0 | **Done on branch** | OV-070 |
 | **OV-073** | Research contributions: layer attribution from payload-free telemetry, fault-injection matrix (56 cases), write-safety containment invariants, pass^k reliability estimator; `docs/research/CONTRIBUTIONS.md` | Research | P0 | **Done on branch** | OV-072 |
 | **OV-074** | Paper 1 fault-injection section (RQ4, 2 contributions, abstract, limits); review deck slide 10; PROJECT_STATUS and handoff docs updated | Research | P0 | **Done on branch** | OV-073 |
+| **OV-075** | Console live-calls polling fallback: if the event stream delivers nothing within 6 s (e.g. Cloudflare quick tunnels buffer SSE), poll `calls?status=active` every 5 s and say so in the status label; stops when the stream delivers. New `tests/browser_live_fallback.py` (stalled-stream test + healthy-stream control), added to gate 4 | Product | P2 | **Done on branch**; tested locally, synthetic data; real tunnel not re-tested after the change | OV-074 |
 
 ## Detailed Backlog Items
 
