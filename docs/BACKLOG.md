@@ -88,6 +88,7 @@ Source: product contract in `docs/handoff/claude/02_PHASE2_PRODUCT_CONTRACT.md` 
 | **OV-069** | Paper 1: verified references (`docs/research/REFERENCES_VERIFIED.md`), related work, base-paper positioning, wording fixes from the Drive evidence audit, submission-readiness checklist | Research | P0 | **Done on branch**; owner items remain (authors, venue, similarity report, model-name confirmation) | OV-058 |
 | **OV-070** | Paper 1 expanded to 6 pages (IEEEtran): research questions, safety requirements, architecture figure, confirmation policies, per-study method, latency table, simulated stage 1 study with table, planned stage 2, discussion, threats to validity, reproducibility | Research | P0 | **Done on branch**; authors, venue, repository link and AI disclosure still owner items | OV-069 |
 | **OV-072** | Paper 1 author block (Kevin George, CSE, Amal Jyothi College of Engineering) and acknowledgment with AI-use statement; email, guide co-authorship and statement wording still owner decisions | Research | P0 | **Done on branch** | OV-070 |
+| **OV-073** | Research contributions: layer attribution from payload-free telemetry, fault-injection matrix (56 cases), write-safety containment invariants, pass^k reliability estimator; `docs/research/CONTRIBUTIONS.md` | Research | P0 | **Done on branch** | OV-072 |
 
 ## Detailed Backlog Items
 
