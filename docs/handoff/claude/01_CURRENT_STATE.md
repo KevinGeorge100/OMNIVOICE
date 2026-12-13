@@ -72,3 +72,8 @@ See section at the end of `08_OPEN_QUESTIONS_AND_BLOCKERS.md`.
 - New modules: `omnivoice/confirmation*.py`, `audio_degrade.py`, `failure_attribution.py`, `eval_reliability.py`; scripts `run_experiment_a_stage2.py`, `analyse_experiment_a.py`, `run_fault_matrix.py`.
 - Experiment A stage 2 has **no recorded data**; it waits on three speakers, guide sign-off and approved paid STT calls.
 - Paper 1 is prepared, not submitted. Open owner decisions: author email, guide as co-author, venue, repository link and commit hash, similarity report.
+
+## Update 2026-12-13 (OV-075 live-call polling fallback)
+- Console live calls now fall back to polling `calls?status=active` every 5 s if the SSE stream is silent for 6 s (`omnivoice/static/operations.js`). Cause: a Cloudflare quick tunnel accepted `/api/tenants/{id}/events` (HTTP 200) but delivered no bytes; direct localhost works. Quick-tunnel login, cookie (`Secure`, `HttpOnly`) and 401 on unauthenticated API worked; remote first-run setup returned 403.
+- New `tests/browser_live_fallback.py` (stalled stream + healthy control) runs in gate 4 of `scripts/verify-dod.ps1`. Merged to `main` at `52c4d47`, CI green. Not re-tested through a real tunnel after the change.
+- Carrier webhooks and `/ws/...` media sockets through a tunnel are **UNKNOWN** (not tested).
