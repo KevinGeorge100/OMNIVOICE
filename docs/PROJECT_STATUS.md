@@ -2,12 +2,14 @@
 
 **Current Maturity Level:** **MINIMUM VIABLE PRODUCT (MVP) — historical Exotel PSTN path and one current Vobiz PSTN voice call verified; sales actions remain locally validated**
 **Document Status:** Living reality baseline
-**Last Updated:** 2026-12-05 (Phase 2 account, role and audit sections; the voice-pipeline sections below are unchanged from 2026-10-26)
+**Last Updated:** 2026-12-13 (research evaluation block added; the voice-pipeline sections below are unchanged from 2026-10-26)
 **Historical OV-033 branch-creation base:** `3e37f66c542917c346d3f86cc9eeb37920c6e146` (OV-033 subsequently merged)
 
 ---
 
 ## 1. Executive Summary & Reality Statement
+
+> **Research evaluation (2026-12-13, OV-063 to OV-073):** Confirmation policies P1-P4 behind one interface (`omnivoice/confirmation.py`); pre-registered Experiment A with a simulated stage 1 (synthetic text faults, not real speech), a recording kit, telephone-degradation tooling, a guarded speech-to-text runner and analysis code (tested on fixtures; **no recorded data exist yet**); layer attribution from payload-free telemetry and a 56-case fault-injection matrix with write-safety invariants (`data/research/fault_matrix.json`, synthetic, scripted providers: 18/25 layers named correctly with rules fixed in advance, 21/25 with post-hoc revised rules, 0 write-safety violations); a pass^k reliability estimator. Paper 1 (6 pages, IEEE format, 16 verified references) is prepared, **not submitted**. See `docs/research/CONTRIBUTIONS.md`. 543 automated tests pass; release gate 6/6.
 
 > **First current-build Vobiz PSTN voice call (2026-10-26):** One controlled real inbound call reached the latest OmniVoice build through Vobiz. The operator heard a greeting and an answer to an OmniVoice overview question; local telemetry recorded two turns, one barge-in event, zero errors, and zero business actions. The Vobiz CDR records an answered 39-billed-second call with normal caller hangup. A preceding failed media session exposed transient queue overflow, corrected in `361e528` with bounded backpressure and regression coverage. The operator reported some stuttering and an unnatural conversational tone; conversation tuning is separate work. [First-call evidence](research/VOBIZ_PSTN_VALIDATION_TEMPLATE.md). **Repeated-call reliability, PSTN latency performance, and business-action execution over PSTN remain to be validated.**
 

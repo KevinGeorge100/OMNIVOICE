@@ -66,3 +66,9 @@ See `06_BACKLOG_AND_DEPENDENCIES.md` and `08_OPEN_QUESTIONS_AND_BLOCKERS.md`.
 
 ## E. Doc/code discrepancies
 See section at the end of `08_OPEN_QUESTIONS_AND_BLOCKERS.md`.
+
+## Update 2026-12-13 (research evaluation)
+- Tests: 543 pass; release gate `scripts/verify-dod.ps1` 6/6; CI green on `main` after OV-073.
+- New modules: `omnivoice/confirmation*.py`, `audio_degrade.py`, `failure_attribution.py`, `eval_reliability.py`; scripts `run_experiment_a_stage2.py`, `analyse_experiment_a.py`, `run_fault_matrix.py`.
+- Experiment A stage 2 has **no recorded data**; it waits on three speakers, guide sign-off and approved paid STT calls.
+- Paper 1 is prepared, not submitted. Open owner decisions: author email, guide as co-author, venue, repository link and commit hash, similarity report.

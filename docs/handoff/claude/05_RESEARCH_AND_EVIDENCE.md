@@ -29,3 +29,6 @@ PROJECT_STATUS (OV-033) records 279 tests, browser E2E 20/20, release gate 6/6. 
 
 ## Open research items (from docs)
 Unresolved sanitized Groq `protocol`/`exhausted` slot-stage event; ambiguous follow-up label adjudication; naturalness/multilingual measurement; provider variability.
+
+## Update 2026-12-13 (contributions and evidence classes)
+See `docs/research/CONTRIBUTIONS.md`. RC1 confirmation trade-off: simulated stage 1 only. RC2 layer attribution and RC3 write-safety containment: synthetic fault-injection matrix (`data/research/fault_matrix.json`; v1 rules fixed in advance 18/25, v2 rules post hoc 21/25 with 4 abstentions; 0 write-safety violations in 56 cases). RC4 pass^k: estimator plus the quoted OV-031 Level B attempts (2 of 7). None of these is a real-PSTN or live-provider result; the held-out dialogue varies turn position only.
