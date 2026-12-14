@@ -8,6 +8,7 @@ let lines = [];
 let calls = [];
 let actions = [];
 let bookings = [];
+let doctors = [];
 let tools = [];
 let submitHandler = null;
 let refreshInProgress = false;
@@ -241,12 +242,13 @@ function configureAuthForm() {
 
 function createTenant() {
   if (!token) return login();
-  modal("Create an enterprise", `${field("Enterprise name", "name", "text", "Your business name")}<label class="field">Primary response language<select name="language">${[["en-IN", "English (India)"], ["hi-IN", "Hindi"], ["ml-IN", "Malayalam"], ["ta-IN", "Tamil"], ["te-IN", "Telugu"], ["kn-IN", "Kannada"], ["mr-IN", "Marathi"], ["bn-IN", "Bengali"], ["gu-IN", "Gujarati"], ["pa-IN", "Punjabi"], ["od-IN", "Odia"]].map(([id, name]) => `<option value="${id}">${name}</option>`).join("")}</select></label>${area("Opening greeting", "greeting", "Write the exact greeting in your chosen language.")}${area("Business instructions", "instructions", "Scope, escalation rules, and conversation style.", false)}${field("Explicit confirmation phrase", "phrase", "text", "e.g. Yes, confirm the action")}<p class="help">Use a clear phrase in the selected language. Avoid a bare “yes” that could be a backchannel.</p>`, async form => {
+  modal("Create an enterprise", `${field("Enterprise name", "name", "text", "Your business name")}<label class="field">Primary response language<select name="language">${[["en-IN", "English (India)"], ["hi-IN", "Hindi"], ["ml-IN", "Malayalam"], ["ta-IN", "Tamil"], ["te-IN", "Telugu"], ["kn-IN", "Kannada"], ["mr-IN", "Marathi"], ["bn-IN", "Bengali"], ["gu-IN", "Gujarati"], ["pa-IN", "Punjabi"], ["od-IN", "Odia"]].map(([id, name]) => `<option value="${id}">${name}</option>`).join("")}</select></label><label class="field">Business type<select name="vertical"><option value="sales">Sales and lead follow-up</option><option value="clinic">Clinic appointment desk</option></select></label>${area("Opening greeting", "greeting", "Write the exact greeting in your chosen language.")}${area("Business instructions", "instructions", "Scope, escalation rules, and conversation style.", false)}${field("Explicit confirmation phrase", "phrase", "text", "e.g. Yes, confirm the action")}<p class="help">Use a clear phrase in the selected language. Avoid a bare “yes” that could be a backchannel.</p>`, async form => {
     const result = await api("/api/tenants", {
       method: "POST",
       body: JSON.stringify({
         name: form.get("name"),
         language: form.get("language"),
+        vertical: form.get("vertical"),
         greeting: form.get("greeting"),
         instructions: form.get("instructions"),
         confirmation_phrases: [form.get("phrase")]
@@ -257,6 +259,42 @@ function createTenant() {
     await refresh();
     setTimeout(() => modal("Enterprise created", `<p>Save this enterprise API token securely. It is shown once.</p><div class="secret-output">${esc(result.api_token)}</div><p class="help">This token only accesses ${esc(result.name)}.</p>`, null), 0);
   }, "Create enterprise");
+}
+
+const isClinic = () => (tenants.find(t => t.id === tenantId) || {}).vertical === "clinic";
+
+function renderClinicDesk() {
+  const desk = $("clinic-desk");
+  if (!desk) return;
+  desk.hidden = !(tenantId && isClinic());
+  const list = $("doctors-list");
+  if (desk.hidden || !list) return;
+  list.innerHTML = doctors.length
+    ? `<table><thead><tr><th>Doctor</th><th>Department</th></tr></thead><tbody>${doctors.map(d => `<tr><td><b>${esc(d.name)}</b></td><td>${esc(d.department)}</td></tr>`).join("")}</tbody></table>`
+    : '<div class="empty-state"><h4>No doctors yet</h4><p>Add a doctor, then add appointment slots for them.</p></div>';
+}
+
+function addDoctor() {
+  if (!requireTenant()) return;
+  modal("Add a doctor", `${field("Doctor name", "name", "text", "e.g. Dr. Asha Menon")}${field("Department", "department", "text", "e.g. Paediatrics")}`, async form => {
+    await api(route("doctors"), { method: "POST", body: JSON.stringify({ name: form.get("name"), department: form.get("department") }) });
+    await refresh();
+    notify("Doctor added.");
+  });
+}
+
+function addSlot() {
+  if (!requireTenant()) return;
+  if (!doctors.length) { notify("Add a doctor first."); return; }
+  const options = doctors.map(d => `<option value="${esc(d.id)}">${esc(d.name)} (${esc(d.department)})</option>`).join("");
+  modal("Add an appointment slot", `<label class="field">Doctor<select name="doctor_id">${options}</select></label><label class="field">Start (India time)<input name="start" type="datetime-local" required></label><label class="field">Length<select name="minutes"><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></label>`, async form => {
+    const start = new Date(`${form.get("start")}:00+05:30`);
+    const end = new Date(start.getTime() + Number(form.get("minutes")) * 60000);
+    const ist = date => new Date(date.getTime() + 330 * 60000).toISOString().slice(0, 19) + "+05:30";
+    await api(route("appointment-slots"), { method: "POST", body: JSON.stringify({ doctor_id: form.get("doctor_id"), start_at: ist(start), end_at: ist(end) }) });
+    await refresh();
+    notify("Appointment slot added.");
+  });
 }
 
 function addFAQ() {
@@ -394,6 +432,7 @@ function setupThemeToggle() {
 }
 
 function render() {
+  renderClinicDesk();
   const authGate = $("auth-gate");
   if (authGate) authGate.hidden = !!token;
   document.body.classList.toggle("console-locked", !token);
@@ -533,6 +572,10 @@ async function refresh() {
     } else {
       knowledge = []; lines = []; calls = []; actions = []; bookings = []; tools = [];
     }
+    doctors = [];
+    if (tenantId && isClinic()) {
+      try { doctors = await api(route("doctors")); } catch (error) { notify(`Doctors unavailable: ${error.message}`); }
+    }
     if (typeof loadOperations === "function") await loadOperations();
     if (typeof loadTeam === "function") {
       try { await loadTeam(); } catch (error) { members = []; notify(`Team list unavailable: ${error.message}`); }
@@ -618,6 +661,8 @@ const setupBtn = $("setup-button");
 if (setupBtn) setupBtn.onclick = createTenant;
 const addFaqBtn = $("add-faq");
 if (addFaqBtn) addFaqBtn.onclick = addFAQ;
+if ($("add-doctor-btn")) $("add-doctor-btn").onclick = addDoctor;
+if ($("add-slot-btn")) $("add-slot-btn").onclick = addSlot;
 
 document.addEventListener("click", async event => {
   const target = event.target.closest("button, article[data-go]");

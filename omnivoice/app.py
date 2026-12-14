@@ -748,14 +748,14 @@ def create_app(settings=None, *, research_client=None):
     @app.get("/api/tenants")
     async def tenants(who=Depends(identity)):
         if who == "admin":
-            return await services.store.rows("SELECT id,name,created FROM tenants ORDER BY created DESC")
+            return await services.store.rows("SELECT id,name,created,COALESCE(json_extract(config,'$.vertical'),'sales') AS vertical FROM tenants ORDER BY created DESC")
         if who.startswith("member:"):
             return await services.store.rows(
-                "SELECT t.id,t.name,t.created FROM tenants t JOIN tenant_members m ON m.tenant_id=t.id "
+                "SELECT t.id,t.name,t.created,COALESCE(json_extract(t.config,'$.vertical'),'sales') AS vertical FROM tenants t JOIN tenant_members m ON m.tenant_id=t.id "
                 "WHERE m.user_id=? AND m.role IN ('operator','read-only') ORDER BY t.created DESC",
                 (who.removeprefix("member:"),),
             )
-        return await services.store.rows("SELECT id,name,created FROM tenants WHERE id=?", (who,))
+        return await services.store.rows("SELECT id,name,created,COALESCE(json_extract(config,'$.vertical'),'sales') AS vertical FROM tenants WHERE id=?", (who,))
 
     @app.post("/api/tenants", status_code=201)
     async def create_tenant(body: TenantInput, actor: str = Depends(admin_actor)):
