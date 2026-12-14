@@ -24,14 +24,15 @@ Three, if each is worded at its evidence level. Two have measured (synthetic) re
 - **Evidence:** `scripts/run_fault_matrix.py`, `data/research/fault_matrix.json`, `tests/test_failure_attribution.py`; plus the lifecycle tests (`tests/test_failure_scenarios.py`, `tests/test_sales_tools.py`) and, since OV-078/081, `tests/test_appointments.py` and `tests/test_clinic_call_e2e.py` for the appointment tools.
 - **Strongest attack:** "You injected the faults yourself into fakes, so you only tested what you thought of." Also: "168 runs but all repeats are identical, so the effective sample is 56."
 - **Answer:** agree on both; say 56 distinct cases, not 168. The claim is containment of single-layer faults we can name, not safety under arbitrary provider behaviour. The honest finding is a **user-visible gap**: if speech output fails after a confirmed write, the booking stands and the caller is not told (4 cases).
-- **Gap to close (R2):** the matrix ran on the generic sales tools. It has not been run on the appointment tools, and it contains no *hostile model* cases (forged slot id, another tenant's id, someone else's patient reference). Both are cheap and need no spend.
+- **Gap closed in part (R2, OV-083):** the matrix now also runs on the appointment tools (0 violations in 42 distinct cases; the same unannounced-commit gap in 4 cases) and a 15-case hostile-proposal suite with mutation tests all holds. Remaining: these are our own attacks and our own fault injection; no real-model adversary, no concurrency study, no real telephony.
 - **Do not say:** "safe", "secure", "production-ready", "no unsafe commits in general".
 
 ### RC2 Layer attribution
 - **Claim (defensible):** a fixed rule set over numeric and categorical per-call metrics (no transcripts, audio or tool arguments) named the failing layer in 18 of 25 injected cases (frozen before the first run), and a revised rule set named 21 of 25 with 4 abstentions and no wrong answers.
 - **Strongest attack:** "v2 was tuned on the same failures it is scored on." That is true: v2 is **post hoc**. Dialogue B changes turn position and length, not fault mechanism, so it is not independent validation.
 - **Answer:** report v1 as the pre-registered result and v2 as an error analysis that produced a better rule set and an explicit abstain class; state that v2 is untested on new faults. The Wilson interval for 21/25 is 65-94%, so do not call it "84% accurate" without the interval.
-- **Gap to close:** a held-out set of fault types not used to write v2 (for example slow STT, partial transcripts, tool timeouts) run once, with the rules frozen. R2 can add fault types for the appointment tools and score v2 on them unchanged.
+- **Transfer result (R2):** with the rules untouched, v1 scored 28/36 and v2 30/36 with 6 abstentions and 0 wrong on the clinic tools. That supports v2 not being overfitted to the sales tool names, but it is the same eight fault mechanisms, so it is not a test on new fault types.
+- **Still open:** a held-out set of new fault types (for example slow STT, partial transcripts, tool timeouts) run once with the rules frozen.
 - **Do not say:** compares favourably with SuperBryn, tau-Voice or EVA-Bench (no comparison was made).
 
 ### RC1 Confirmation strictness trade-off
