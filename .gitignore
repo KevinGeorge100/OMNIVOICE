@@ -17,6 +17,7 @@ data/research/*
 !data/research/ov032_cloud_validation.json
 !data/research/fault_matrix.json
 !data/research/clinic_fault_matrix.json
+!data/research/h_clinic_simulation.json
 models/
 __pycache__/
 *.egg-info/

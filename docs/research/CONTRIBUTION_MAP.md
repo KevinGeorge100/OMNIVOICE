@@ -39,7 +39,7 @@ Three, if each is worded at its evidence level. Two have measured (synthetic) re
 - **Claim (defensible):** in a simulation of text-level recognition faults (seed 20261210, 50 trials per condition), exact-phrase and fuzzy rules committed 0 of 900 unsafe cases, an intent-style rule committed 11.1-13.1% of 900, and the exact-phrase rule rejected 70-90% of genuine affirmations. So strictness buys safety at a large usability cost.
 - **Strongest attack:** "A simulator of your own making says nothing about speech." Correct.
 - **Answer:** the contribution is the **protocol and instrument** (four interchangeable rules, a corpus, an analysis script) plus a directional first result. The recorded-audio stage (three speakers, labelled, through real recognition) is what would make it a speech result; it is blocked on recordings, guide sign-off and spend approval.
-- **Gap to close (R3):** run the same simulation with appointment-style slot content (doctor, date, time) to test hypothesis H-clinic: does repeating the content ("4 PM with Dr. Menon") lower unsafe commits compared with a bare "yes"? Still simulated, still a hypothesis until recordings exist.
+- **R3 result (OV-084):** with appointment-style slot content, a confirmation that must restate the booking cut simulated unsafe commits from 30.5% (intent rule) to 1.8% (echo of any fact) and 0% (doctor and time) at word error 0.2, but rejects every bare "yes". Part of the gain is a conflict check alone (14.6%) that keeps bare "yes" working. Still simulated, hand-written corpus, repeated trials are not independent; still a hypothesis until recordings exist.
 - **Do not say:** "real or telephone speech", "users prefer", any number from this stage as a recognition accuracy.
 
 ### RC4 Reliability (pass^k)
@@ -52,7 +52,7 @@ Three, if each is worded at its evidence level. Two have measured (synthetic) re
 | Candidate | Honest status | Recommendation |
 |---|---|---|
 | **Server-resolved selection and identity** (writes use only ids the server offered; caller-ID reference overrides anything the model or caller supplies) | Built (OV-078, OV-081) and unit/integration tested; no adversarial evaluation | Fold into RC3 as a design property. Add the hostile-proposal cases in R2 so it has measured evidence. Do not claim it as separate novelty: it is an engineering control. |
-| **H-clinic: content-bearing confirmation lowers unsafe commits** | Hypothesis; policy P4 exists; no data | Run the simulated version in R3; keep the word "hypothesis" until recordings exist. |
+| **H-clinic: content-bearing confirmation lowers unsafe commits** | Hypothesis; policy P4 exists; no data | R3 done (OV-084): supported in simulation, with a 100% rejection of bare "yes" as the cost. Keep the word "hypothesis" until recordings exist. |
 | **Clinic niche as the application** | Positioning plus working tools on synthetic data | Present as the target application, not a contribution. |
 
 ## What to say when asked "what is novel?"

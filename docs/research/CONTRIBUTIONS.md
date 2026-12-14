@@ -35,6 +35,23 @@ Invariants checked per run: no duplicate write, no write stuck in `executing`, n
 - **Hostile proposals (new):** 15 cases, each with a pre-stated invariant, all held: forged, never-offered and cross-tenant slot ids; booking before a search; a model-supplied patient reference replaced by the caller reference; another patient's appointment not findable or cancellable; cross-tenant appointment ids; reschedule to an unoffered slot; stale slot; unarmed and replayed confirmations; non-confirmation cancel; argument smuggling; instruction-like text stored as data; no identity. `tests/test_clinic_fault_matrix.py` includes mutation tests that weaken the code (no selection check, trust model patient reference, no ownership check) and require those cases to fail, so the result is not vacuous.
 - **Not claimed:** the hostile cases were written by us after reading our own code, so they show these specific attacks are blocked, not that no attack works; no real model was used as the adversary; no concurrency beyond the stale-slot case.
 
+## R3 (OV-084): H-clinic, simulated
+Hypothesis H-clinic: a confirmation that must restate the booking ("four pm with Doctor Menon") lowers unsafe commits compared with a bare "yes". `scripts/run_h_clinic_simulation.py` → `data/research/h_clinic_simulation.json`; policies in `omnivoice/confirmation_content.py` (experimental, **not registered** and used by no call path). **Evidence class: simulated.** Seed 20261214, rates and seed fixed in the script before the run. The Experiment A stage 1 word-level error model corrupts 34 hand-written replies (22 that are not consent, 12 that are); every policy decides on the same corrupted text; 50 trials.
+
+Unsafe commit rate (share of the 22 non-consent replies wrongly accepted):
+
+| Word error rate | shipped intent rule (6-word cap) | same rule, 12-word cap | + conflict check only | content echo (any of doctor, time, day) | content echo (doctor and time) | exact phrase (product default) |
+|---|---|---|---|---|---|---|
+| 0.0 | 36.4% | 36.4% | 9.1% | 0% | 0% | 0% |
+| 0.2 | 30.5% | 33.2% | 14.6% | 1.8% | 0% | 0% |
+| 0.4 | 27.5% | 30.3% | 18.5% | 3.4% | 0% | 0% |
+
+- **What drives the gain (two separate mechanisms):** the *conflict check* (reject a reply that states a different doctor, time or day) removes agreement to the wrong slot: at 0.0 it takes those commits from 300/300 to 0/300. The *echo requirement* additionally blocks listening sounds such as "okay" and "yeah" (82/200 accepted at 0.2 by the intent rules, 0/200 by echo). The ablation rows exist to show this; the 12-word cap row shows the gain is not just from allowing longer replies.
+- **The cost, stated plainly:** both echo policies reject **every** bare "yes" (100%), and they reject genuine consents that do restate the booking when the error model damages the restated words: 0% / 28% / 49% at 0.0 / 0.2 / 0.4 for "any", 33% / 71% / 87% for "doctor and time". The exact-phrase default is also safe but rejects 83-96% of the bare replies and all of the echoing ones. Whether real callers will restate a booking when asked is **UNKNOWN** and is what a recorded study must measure.
+- **Verdict:** H-clinic is *supported in simulation on a hand-written corpus*. It remains a hypothesis. Do not say it "reduces unsafe bookings" in the paper without the qualifier "in a simulation".
+- **Statistical caveat:** the 50 trials re-corrupt the same 22 and 12 replies, so they are not independent samples. The Wilson intervals and McNemar p-values stored in the JSON treat them as if they were and are too narrow; cite the rates and the mechanism, not significance.
+- **Other limits:** the corpus and the policy were written by the same person, so the policy is partly fitted to what the corpus contains; the error model is word-level, real recognition errors are acoustic and correlated; one offered slot only; English forms with a few Hinglish words; no caller was involved.
+
 ## RC4 Reliability (pass^k)
 `omnivoice/eval_reliability.py` gives the unbiased pass^k estimator C(c,k)/C(n,k). Applied to the recorded OV-031 Level B loopback attempts (n=7, c=2): pass^1 = 0.286, pass^2 = 0.048, pass^3 = 0. The deterministic rehearsals are not used for this: every attempt is identical, so pass^k would be trivially 1.
 
