@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS followups (
  status TEXT NOT NULL, created_at REAL NOT NULL,
  FOREIGN KEY(tenant_id, lead_id) REFERENCES leads(tenant_id, id));
 CREATE INDEX IF NOT EXISTS followups_tenant_lead ON followups(tenant_id, lead_id);
+CREATE TABLE IF NOT EXISTS installation_secrets (
+ name TEXT PRIMARY KEY, value BLOB NOT NULL, created_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS doctors (
  id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id),
  name TEXT NOT NULL, department TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
@@ -192,6 +194,17 @@ class Store:
             *extra(tenant_id),
         ])
         return {"id": tenant_id, "name": config["name"], "api_token": token}
+
+    async def installation_secret(self, name):
+        """Per-database random key, created once; used to derive caller references without storing numbers."""
+        row = await self.one("SELECT value FROM installation_secrets WHERE name=?", (name,))
+        if not row:
+            await self.execute(
+                "INSERT OR IGNORE INTO installation_secrets VALUES (?,?,?)",
+                (name, secrets.token_bytes(32), time.time()),
+            )
+            row = await self.one("SELECT value FROM installation_secrets WHERE name=?", (name,))
+        return bytes(row["value"])
 
     async def tenant(self, tenant_id):
         row = await self.one("SELECT * FROM tenants WHERE id=?", (tenant_id,))

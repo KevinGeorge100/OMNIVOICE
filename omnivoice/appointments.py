@@ -122,8 +122,13 @@ class AppointmentService:
             ctx.state["offered_appt_slot_details"] = slots
         return {"slots": slots}
 
+    @staticmethod
+    def _reference(ctx, args):
+        """Verified caller-ID reference when the carrier gave one; a spoken reference only as fallback."""
+        return (ctx.state or {}).get("caller_ref") or (args.get("patient_ref") or "").strip() or None
+
     async def find_appointment(self, ctx, args):
-        reference = args.get("patient_ref") or (ctx.state or {}).get("caller_identifier")
+        reference = self._reference(ctx, args)
         if not reference:
             return {"found": False, "reason": "identity_required"}
         rows = await self.store.rows(
@@ -160,6 +165,10 @@ class AppointmentService:
         )
 
     async def validate_book(self, ctx, args):
+        reference = self._reference(ctx, args)
+        if not reference:
+            raise AppointmentError("identity_required")
+        args["patient_ref"] = reference  # the staged and committed value is server-resolved, never model-chosen
         if args["slot_id"] not in (ctx.state or {}).get("offered_appt_slots", []):
             raise AppointmentError("selection_required")
         slot = await self._slot(ctx.tenant_id, args["slot_id"])
@@ -195,6 +204,10 @@ class AppointmentService:
         )
 
     async def validate_callback(self, ctx, args):
+        reference = self._reference(ctx, args)
+        if not reference:
+            raise AppointmentError("identity_required")
+        args["patient_ref"] = reference
         return (
             f"Should I ask the clinic team to call {args['patient_name'].strip()} back about: "
             f"{args['note'].strip()}?"
@@ -341,7 +354,7 @@ def register_appointment_tools(registry, service):
     write("book_appointment",
           "Book a previously offered appointment slot for a named patient. Requires explicit confirmation.",
           {"slot_id": UID, "patient_name": NAME, "patient_ref": REFERENCE},
-          ["slot_id", "patient_name", "patient_ref"], service.validate_book)
+          ["slot_id", "patient_name"], service.validate_book)
     write("cancel_appointment",
           "Cancel one of the caller's appointments found earlier. Requires explicit confirmation.",
           {"appointment_id": UID}, ["appointment_id"], service.validate_cancel)
@@ -354,6 +367,6 @@ def register_appointment_tools(registry, service):
           "Requires explicit confirmation.",
           {"patient_name": NAME, "patient_ref": REFERENCE,
            "note": {"type": "string", "minLength": 1, "maxLength": 240}},
-          ["patient_name", "patient_ref", "note"], service.validate_callback)
+          ["patient_name", "note"], service.validate_callback)
     for name in ("book_appointment", "cancel_appointment", "reschedule_appointment", "request_callback"):
         registry.actions.register_local_write(name, getattr(service, name))

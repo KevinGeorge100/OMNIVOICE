@@ -66,7 +66,7 @@ from .store import Store, password_hash, password_matches, token_hash
 from .tools import ToolRegistry, register_business_profile
 from .transport import MediaTransport
 from .vad import SileroFactory
-from .vobiz_callers import PendingVobizCallers
+from .vobiz_callers import PendingVobizCallers, caller_reference
 from .vobiz_url import public_https_origin, vobiz_answer_url
 
 
@@ -1298,7 +1298,7 @@ def create_app(settings=None, *, research_client=None):
         if not re.fullmatch(r"[a-f0-9]{32}", line_id) or len(stream_secret) > 128:
             raise HTTPException(403, "Invalid carrier request")
         line = await services.store.one(
-            "SELECT stream_secret FROM lines WHERE id=? AND provider='vobiz'", (line_id,)
+            "SELECT stream_secret,tenant_id FROM lines WHERE id=? AND provider='vobiz'", (line_id,)
         )
         if not line or not secrets.compare_digest(stream_secret, line["stream_secret"]):
             raise HTTPException(403, "Invalid carrier request")
@@ -1328,7 +1328,13 @@ def create_app(settings=None, *, research_client=None):
         }:
             raise HTTPException(415, "Unsupported carrier request")
         form = await request.form()
-        services.vobiz_callers.remember(line_id, form.get("CallUUID"), form.get("From"))
+        caller = form.get("From")
+        ref = None
+        if isinstance(caller, str):
+            ref = caller_reference(
+                await services.store.installation_secret("caller_reference"), line["tenant_id"], caller,
+            )
+        services.vobiz_callers.remember(line_id, form.get("CallUUID"), caller, ref)
         stream = (
             origin.replace("https://", "wss://", 1)
             + "/ws/vobiz/" + line_id + "/" + line["stream_secret"]
@@ -1420,9 +1426,11 @@ def create_app(settings=None, *, research_client=None):
             if provider == "vobiz":
                 session.metrics["carrier_call_id_hash"] = hashlib.sha256(carrier_call_id.encode()).hexdigest()
                 session.metrics["carrier_stream_id_hash"] = hashlib.sha256(stream_id.encode()).hexdigest()
-                caller_masked = services.vobiz_callers.take(line_id, carrier_call_id)
-                if caller_masked:
-                    session.metrics["caller_masked"] = caller_masked
+                identity = services.vobiz_callers.take_identity(line_id, carrier_call_id)
+                if identity:
+                    session.metrics["caller_masked"] = identity[0]
+                    if identity[1]:
+                        session.sales_state["caller_ref"] = identity[1]
             services.active[call_id] = session
             started = time.time()
             await services.store.execute(

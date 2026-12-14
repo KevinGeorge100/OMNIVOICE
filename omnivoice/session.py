@@ -762,7 +762,10 @@ class CallSession:
                 corpus_topics=corpus_topics,
                 history=self.history,
                 caller_text=text,
-                sales_state=self.sales_state,
+                sales_state={
+                    **{k: v for k, v in self.sales_state.items() if k != "caller_ref"},
+                    **({"caller_id_known": True} if self.sales_state.get("caller_ref") else {}),
+                },
             )
             messages = [{"role": "system", "content": system}, *self.history]
             await self.generate(messages, tools, metric)
