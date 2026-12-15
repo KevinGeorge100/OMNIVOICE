@@ -1,14 +1,24 @@
-# OmniVoice
+<div align="center">
 
-![OmniVoice signal architecture banner](docs/assets/omnivoice-signal.svg)
+<img src="docs/assets/banner.svg" alt="OmniVoice: voice agents built for the phone line" width="100%">
 
-### A voice agent infrastructure built for the phone line.
+<br>
 
-OmniVoice is a telephony-first FastAPI media engine for streaming speech, grounded knowledge, and confirmation-gated enterprise actions. Historical Exotel handset calls verified its basic voice path; the latest sales-action workflow is validated in local carrier loopback. It is a telephony platform with an operations console—not a browser chatbot.
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-WebSockets-059669?style=flat-square&logo=fastapi&logoColor=white)
+![Carriers](https://img.shields.io/badge/Carriers-Exotel%20%C2%B7%20Twilio-0ea5e9?style=flat-square)
+![Speech](https://img.shields.io/badge/Speech-Sarvam%20%C2%B7%20Gnani-8b5cf6?style=flat-square)
+![Status](https://img.shields.io/badge/Status-engineering%20MVP-f59e0b?style=flat-square)
 
-[Product site](https://omnivoice-self.vercel.app/) · [Quick start](#quick-start) · [Architecture](#architecture) · [Evaluation](#performance-and-evaluation) · [Developer guide](docs/DEVELOPER_GUIDE.md)
+**[Product site](https://omnivoice-self.vercel.app/)** · **[Quick start](#quick-start)** · **[Architecture](#architecture)** · **[Evidence](#performance-and-evaluation)** · **[Developer guide](docs/DEVELOPER_GUIDE.md)**
 
-`Python 3.11` &nbsp; `FastAPI + WebSockets` &nbsp; `Exotel / Twilio adapters` &nbsp; `Sarvam default / Gnani optional + Groq` &nbsp; `Silero + FAISS`
+</div>
+
+OmniVoice is a telephony-first FastAPI media engine for streaming speech, grounded knowledge, and confirmation-gated enterprise actions. Historical Exotel handset calls verified its basic voice path; the latest sales-action workflow is validated in local carrier loopback. It is a telephony platform with an operations console, not a browser chatbot.
+
+<p align="center">
+  <img src="docs/assets/call-pipeline.svg" alt="Call pipeline: caller, carrier, listen, think, speak, with barge-in cancellation and confirmation-gated writes" width="100%">
+</p>
 
 > [!IMPORTANT]
 > **Engineering status, not a production SLA.** Live Exotel handset calls have validated the basic PSTN conversation path. The published 56-turn latency study used a live gateway harness with real Groq and Sarvam providers and a synthetic STT endpoint offset; it was **not** a physical PSTN mouth-to-ear test. Sub-500 ms voice turnaround and sub-50 ms interruption remain product targets. See [current status](docs/PROJECT_STATUS.md) and the [benchmark method](docs/OV006_BENCHMARK_RESULTS.md).
@@ -28,7 +38,26 @@ A phone conversation cannot wait for a chain of blocking transcription, retrieva
 
 For a repeatable presentation, use the [final demo runbook](docs/FINAL_DEMO_RUNBOOK.md). It keeps synthetic loopback, historical Exotel PSTN and future carrier validation clearly separated.
 
-The [product site](https://omnivoice-self.vercel.app/) presents the system and an illustrative browser audio experience. The actual caller path is **PSTN/SIP → carrier media WebSocket → OmniVoice**. The embedded [operations console](omnivoice/static/) manages tenants, knowledge, lines, calls, and action activity. No verified console screenshot is committed yet; the signal graphic above is an architectural illustration, not a product screenshot.
+The [product site](https://omnivoice-self.vercel.app/) presents the system and an illustrative browser audio experience. The actual caller path is **PSTN/SIP → carrier media WebSocket → OmniVoice**. The embedded [operations console](omnivoice/static/) manages tenants, knowledge, lines, calls, and action activity. The diagrams in this README are architectural illustrations; the console screenshots below are real captures.
+
+### Operations console
+
+<p align="center">
+  <img src="docs/assets/console/overview.png" alt="Operations console overview: recorded P95 latency, knowledge entries, call activity and recent calls" width="100%">
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/console/call-history.png" alt="Call history with carrier, status and server first-audio timing"><br><sub><b>Call history</b> · searchable sessions with outcome and timing</sub></td>
+    <td width="50%"><img src="docs/assets/console/call-inspector.png" alt="Call inspector showing turns, metrics and actions"><br><sub><b>Call inspector</b> · per-turn conversation, metrics and actions</sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/assets/console/analytics.png" alt="Analytics: total calls, durations, interrupted turns, carrier mix and outcomes"><br><sub><b>Analytics</b> · aggregates calculated from persisted tenant calls</sub></td>
+  </tr>
+</table>
+
+> [!NOTE]
+> Captures from a local development tenant (**OmniVoice Test**) with session IDs, lines and transcript text redacted. Figures such as the 1332 ms P95 are recorded local turns that exclude carrier transit and acoustic playback; they are **not** the live-gateway benchmark below, and not a production or PSTN latency claim.
 
 <details>
 <summary>Explore the call lifecycle</summary>
@@ -165,6 +194,10 @@ Set `OMNI_SEMANTIC_ENABLED=true` only after installing the embedding model. With
 [Step-by-step setup](docs/DEVELOPER_GUIDE.md#first-live-phone-call) · [Deployment guide](docs/DEPLOYMENT.md)
 
 ## Performance and evaluation
+
+<p align="center">
+  <img src="docs/assets/evidence-classes.svg" alt="Five evidence classes, from real PSTN to scripted simulation, kept separate" width="100%">
+</p>
 
 | Evidence class | Current statement |
 | --- | --- |
