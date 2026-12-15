@@ -630,6 +630,64 @@ def create_app(settings=None, *, research_client=None):
         ])
         return {"token": raw, "role": body.role, "tenant": tenant["name"], "expires": now + invite_lifetime}
 
+    @app.get("/api/tenants/{tenant_id}/staff")
+    async def list_tenant_staff(tenant=Depends(tenant_owner)):
+        """List staff assigned to this tenant without exposing cross-tenant memberships."""
+        return await services.store.rows(
+            "SELECT u.id, u.name, u.email, tm.role AS role, u.role AS global_role, u.created "
+            "FROM tenant_members tm JOIN users u ON u.id=tm.user_id "
+            "WHERE tm.tenant_id=? ORDER BY u.created, u.id",
+            (tenant["id"],),
+        )
+
+    @app.delete("/api/tenants/{tenant_id}/staff/{user_id}", status_code=204)
+    async def remove_tenant_staff(
+        user_id: str,
+        tenant=Depends(tenant_owner),
+        who=Depends(identity),
+        actor: str = Depends(acting),
+    ):
+        """Remove a staff member from this tenant; deletes the user if no other tenant remains."""
+        limit_api("staff_remove", tenant["id"], 30)
+        target = await services.store.one(
+            "SELECT u.id, u.email, u.role AS global_role, tm.role AS tenant_role "
+            "FROM tenant_members tm JOIN users u ON u.id=tm.user_id "
+            "WHERE tm.tenant_id=? AND tm.user_id=?",
+            (tenant["id"], user_id),
+        )
+        if not target:
+            raise HTTPException(404, "Staff member not found")
+        if actor == user_id:
+            raise HTTPException(400, "You cannot remove your own account here")
+        if target["global_role"] in ("owner", "admin"):
+            raise HTTPException(403, "Platform accounts cannot be removed here")
+        if target["tenant_role"] == "owner" and who not in ("admin", tenant["id"]):
+            raise HTTPException(403, "Only the platform admin can remove a client owner")
+        remaining = await services.store.one(
+            "SELECT 1 FROM tenant_members WHERE user_id=? AND tenant_id<>? LIMIT 1",
+            (user_id, tenant["id"]),
+        )
+        statements = [
+            ("DELETE FROM tenant_members WHERE tenant_id=? AND user_id=?", (tenant["id"], user_id)),
+            ("DELETE FROM sessions WHERE user_id=?", (user_id,)),
+        ]
+        if not remaining:
+            statements.append(("DELETE FROM users WHERE id=?", (user_id,)))
+        statements.append(
+            audit_statement(
+                actor,
+                "staff.removed",
+                user_id,
+                target["email"],
+                {"tenant_id": tenant["id"], "role": target["tenant_role"]},
+            )
+        )
+        try:
+            await services.store.batch(statements, must_change=0)
+        except LookupError:
+            raise HTTPException(404, "Staff member not found") from None
+        return Response(status_code=204)
+
     @app.post("/api/invites/lookup")
     async def lookup_invite(body: InviteLookup, request: Request):
         source = request.client.host if request.client else "unknown"

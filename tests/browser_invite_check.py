@@ -95,7 +95,7 @@ def main():
             assert options == ["Select a client", "Sunrise Clinic"], options
             checks.append("owner sees only their own client")
 
-            assert page.locator('.nav[data-page="team"]').is_hidden()
+            assert page.locator('.nav[data-page="team"]').is_visible()
             assert page.locator("#primary-action").is_hidden()  # no "New client" for a client owner
             page.click('.nav[data-page="lines"]')
             assert page.locator("#primary-action").is_hidden()  # phone lines stay with the platform admin
@@ -119,7 +119,28 @@ def main():
 
             join(page, link, "Front Desk", *STAFF, "Join Sunrise Clinic")
             assert page.locator("#invite-button").is_hidden()  # operators cannot invite
+            assert page.locator('.nav[data-page="team"]').is_hidden()  # operators cannot manage staff
             checks.append("staff joins by link and cannot invite")
+
+            # Client owner signs back in, opens Team, sees staff, and removes Front Desk.
+            page.get_by_role("button", name="Disconnect", exact=True).click()
+            page.get_by_role("heading", name="Sign in to your workspace").wait_for()
+            page.fill("#auth-email", OWNER[0])
+            page.fill("#auth-password", OWNER[1])
+            page.click("#auth-submit")
+            page.get_by_role("button", name="Disconnect", exact=True).wait_for()
+            page.click('.nav[data-page="team"]')
+            assert page.locator("#add-member").is_hidden()
+            assert page.locator("#team-audit-section").is_hidden()
+            page.locator("#invite-staff").wait_for(state="visible")
+            page.locator("#team-list").get_by_role("cell", name=OWNER[0]).wait_for()
+            page.locator("#team-list").get_by_role("cell", name=STAFF[0]).wait_for()
+            assert page.locator("[data-staff-remove]").count() == 1
+            page.locator("[data-staff-remove]").first.click()
+            page.get_by_role("heading", name="Remove this staff member?").wait_for()
+            page.click("#submit-modal")
+            page.locator("#team-list").get_by_role("cell", name=STAFF[0]).wait_for(state="detached")
+            checks.append("client-owner lists and removes own staff")
 
             page.get_by_role("button", name="Disconnect", exact=True).click()
             page.goto("about:blank")

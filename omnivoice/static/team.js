@@ -19,7 +19,8 @@ const auditLabels = {
   "line.connection_viewed": "Viewed carrier connection secret",
   "call.dial_requested": "Requested outbound call",
   "call.dial_submitted": "Outbound call accepted by carrier",
-  "call.dial_failed": "Outbound call failed or uncertain"
+  "call.dial_failed": "Outbound call failed or uncertain",
+  "staff.removed": "Removed staff member"
 };
 
 const memberRoles = [
@@ -29,36 +30,61 @@ const memberRoles = [
 ];
 
 async function loadTeam() {
-  members = role === "owner" ? await api("/api/users") : [];
-  try {
-    auditEntries = role === "owner" ? await api("/api/audit?limit=50") : [];
-  } catch (error) {
-    auditEntries = [];  // the member list must still load if the trail cannot
-    notify(`Activity unavailable: ${error.message}`);
+  if (role === "owner") {
+    members = await api("/api/users");
+    try {
+      auditEntries = await api("/api/audit?limit=50");
+    } catch (error) {
+      auditEntries = [];  // the member list must still load if the trail cannot
+      notify(`Activity unavailable: ${error.message}`);
+    }
+    return;
   }
+  auditEntries = [];
+  members = role === "client-owner" && tenantId ? await api(route("staff")) : [];
 }
 
 function renderTeam() {
   const list = $("team-list");
   if (!list) return;
+  if ($("invite-staff")) $("invite-staff").hidden = role !== "client-owner" || !tenantId;
   renderAudit();
-  if (role !== "owner") {
-    list.innerHTML = empty("Owner access required", "Only the account owner can manage team members. Sign in with the owner account (not an API token) to use this page.");
+  if (role === "owner") {
+    const names = Object.fromEntries(tenants.map(t => [t.id, t.name]));
+    const scope = member => member.role === "admin" || member.role === "owner"
+      ? "All clients"
+      : member.tenant_ids.map(id => esc(names[id] || "Unknown client")).join(", ") || "None";
+    list.innerHTML = members.length
+      ? table(["Name", "Email", "Role", "Access", ""], members.map(member => `<tr>
+          <td><b>${esc(member.name)}</b></td>
+          <td>${esc(member.email)}</td>
+          <td>${badge(member.role)}</td>
+          <td>${scope(member)}</td>
+          <td>${member.role === "owner" ? "" : `<button class="secondary-btn btn-sm" type="button" data-member-edit="${esc(member.id)}">Edit</button> <button class="secondary-btn btn-sm btn-danger" type="button" data-member-remove="${esc(member.id)}">Remove</button>`}</td>
+        </tr>`))
+      : empty("No team members yet", "Add an admin, operator or read-only member to share access.");
     return;
   }
-  const names = Object.fromEntries(tenants.map(t => [t.id, t.name]));
-  const scope = member => member.role === "admin" || member.role === "owner"
-    ? "All clients"
-    : member.tenant_ids.map(id => esc(names[id] || "Unknown client")).join(", ") || "None";
+  if (role !== "client-owner") {
+    list.innerHTML = empty("Owner access required", "Only the platform owner or a client owner can manage team members.");
+    return;
+  }
+  if (!tenantId) {
+    list.innerHTML = empty("Select a client", "Choose a client workspace to view its staff.");
+    return;
+  }
+  const canRemove = member => member.id !== currentUserId
+    && member.global_role !== "owner"
+    && member.global_role !== "admin"
+    && (member.role !== "owner" || role === "admin");
   list.innerHTML = members.length
-    ? table(["Name", "Email", "Role", "Access", ""], members.map(member => `<tr>
+    ? table(["Name", "Email", "Role", ""], members.map(member => `<tr>
         <td><b>${esc(member.name)}</b></td>
         <td>${esc(member.email)}</td>
-        <td>${badge(member.role)}</td>
-        <td>${scope(member)}</td>
-        <td>${member.role === "owner" ? "" : `<button class="secondary-btn btn-sm" type="button" data-member-edit="${esc(member.id)}">Edit</button> <button class="secondary-btn btn-sm btn-danger" type="button" data-member-remove="${esc(member.id)}">Remove</button>`}</td>
+        <td>${badge(member.role === "owner" ? "client-owner" : member.role)}</td>
+        <td>${canRemove(member) ? `<button class="secondary-btn btn-sm btn-danger" type="button" data-staff-remove="${esc(member.id)}">Remove</button>` : ""}</td>
       </tr>`))
-    : empty("No team members yet", "Add an admin, operator or read-only member to share access.");
+    : empty("No staff members yet", "Use Invite staff to send a one-time join link.");
 }
 
 function renderAudit() {
@@ -135,6 +161,16 @@ function removeMember(id) {
   }, "Remove");
 }
 
+function removeStaff(id) {
+  const member = members.find(m => m.id === id);
+  if (!member) return;
+  modal("Remove this staff member?", `<p>${esc(member.name)} (${esc(member.email)}) will lose access to this client immediately.</p>`, async () => {
+    await api(route(`staff/${id}`), { method: "DELETE" });
+    await refresh();
+    notify("Staff member removed.");
+  }, "Remove");
+}
+
 function changePassword() {
   if (token !== "__omnivoice_cookie__") return;
   modal("Change your password", `<label class="field">Current password<input name="current" type="password" maxlength="128" autocomplete="current-password" required></label><label class="field">New password<input name="next" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="At least 12 characters" required></label><label class="field">Confirm new password<input name="confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required></label><p class="help">Your other sessions are signed out. This one stays signed in.</p>`, async form => {
@@ -151,9 +187,11 @@ function changePassword() {
 
 $("change-password-button")?.addEventListener("click", changePassword);
 $("add-member")?.addEventListener("click", addMember);
+$("invite-staff")?.addEventListener("click", inviteSomeone);
 document.addEventListener("click", event => {
   const target = event.target.closest("button");
   if (!target) return;
   if (target.dataset.memberEdit) editMember(target.dataset.memberEdit);
   if (target.dataset.memberRemove) removeMember(target.dataset.memberRemove);
+  if (target.dataset.staffRemove) removeStaff(target.dataset.staffRemove);
 });

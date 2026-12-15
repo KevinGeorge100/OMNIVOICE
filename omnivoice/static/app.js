@@ -21,9 +21,11 @@ let inviteInfo = null;
 let setupStep = 1;
 let setupToken = "";
 let role = "";
+let currentUserId = "";
 // "client-owner" is a client's own administrator: content and staff for one client, no platform controls.
 const roleRank = { "read-only": 1, operator: 2, "client-owner": 3, admin: 4, owner: 5 };
 const can = minimum => (roleRank[role] || 0) >= roleRank[minimum];
+const canManageTeam = () => role === "owner" || role === "client-owner";
 // Pages whose header button writes data: hidden for roles that the server would reject.
 const pageActionRole = { overview: "admin", knowledge: "client-owner", lines: "admin", calls: "admin", actions: "admin" };
 
@@ -71,6 +73,8 @@ function showPage(page) {
 function applyRole() {
   document.body.dataset.role = role || "none";
   document.querySelectorAll("[data-min-role]").forEach(el => { el.hidden = !can(el.dataset.minRole); });
+  const teamNav = document.querySelector('.nav[data-page="team"]');
+  if (teamNav) teamNav.hidden = !canManageTeam();
   const primaryAction = $("primary-action");
   if (primaryAction) {
     primaryAction.hidden = currentPage === "knowledge" || currentPage === "team"
@@ -78,7 +82,7 @@ function applyRole() {
   }
   const addFaq = $("add-faq");
   if (addFaq) addFaq.hidden = !can("client-owner");
-  if (currentPage === "team" && role !== "owner") showPage("overview");
+  if (currentPage === "team" && !canManageTeam()) showPage("overview");
   const passwordButton = $("change-password-button");
   if (passwordButton) passwordButton.hidden = token !== "__omnivoice_cookie__";  // API tokens have no account password
 }
@@ -181,6 +185,7 @@ async function setupAccountAuth() {
     }
     if (status.authenticated) {
       role = status.user?.role || "";
+      currentUserId = status.user?.id || "";
       token = "__omnivoice_cookie__";
       sessionStorage.removeItem("omni-token");
       gate.hidden = true;
@@ -240,6 +245,7 @@ async function setupAccountAuth() {
       if (authSetupRequired && !inviteInfo) {
         // Account created and signed in; show the "ready" step before opening the console.
         role = result.user?.role || "";
+        currentUserId = result.user?.id || "";
         token = "__omnivoice_cookie__";
         sessionStorage.removeItem("omni-token");
         setupStep = 3;
@@ -254,6 +260,7 @@ async function setupAccountAuth() {
       inviteToken = "";
       inviteInfo = null;
       role = result.user?.role || "";
+      currentUserId = result.user?.id || "";
       token = "__omnivoice_cookie__";
       sessionStorage.removeItem("omni-token");
       await refresh();
@@ -837,6 +844,7 @@ $("login-button").onclick = () => {
     fetch("/api/auth/logout", { method: "POST" }).finally(() => {
       token = "";
       role = "";
+      currentUserId = "";
       tenantId = "";
       sessionStorage.clear();
       const toast = $("toast");
@@ -1064,7 +1072,7 @@ function setupCommandPalette() {
     ["settings", "Settings", "System"], ["team", "Team", "Configure"]
   ];
   let selected = 0;
-  const visible = () => pages.filter(([id, title]) => (id !== "team" || role === "owner")
+  const visible = () => pages.filter(([id, title]) => (id !== "team" || canManageTeam())
     && title.toLowerCase().includes(input.value.trim().toLowerCase()));
   function renderCommands() {
     const matches = visible();
