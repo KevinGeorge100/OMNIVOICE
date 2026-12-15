@@ -18,6 +18,8 @@ let navCloseTimer = null;
 let authSetupRequired = false;
 let inviteToken = "";
 let inviteInfo = null;
+let setupStep = 1;
+let setupToken = "";
 let role = "";
 // "client-owner" is a client's own administrator: content and staff for one client, no platform controls.
 const roleRank = { "read-only": 1, operator: 2, "client-owner": 3, admin: 4, owner: 5 };
@@ -206,10 +208,26 @@ async function setupAccountAuth() {
     if (inviteInfo) payload.token = inviteToken;
     payload.remember = data.has("remember");
     try {
+      if (authSetupRequired && !inviteInfo && setupStep === 1) {
+        // Step 1: reject a wrong token now, before asking for an account. Nothing is created.
+        const typed = String(data.get("admin_token") || "").trim();
+        const check = await fetch("/api/auth/setup/check", {
+          method: "POST", headers: typed ? { Authorization: `Bearer ${typed}` } : {},
+        });
+        if (check.status === 403) throw new Error("That administrator token is not correct.");
+        if (!check.ok && check.status !== 204) {
+          const problem = await check.json().catch(() => ({}));
+          throw new Error(problem.detail || "Could not check the token. Try again.");
+        }
+        setupToken = typed;
+        setupStep = 2;
+        configureAuthForm();
+        $("auth-name").focus();
+        return;
+      }
       const requestHeaders = { "Content-Type": "application/json" };
       if (authSetupRequired) {
-        const adminToken = String(data.get("admin_token") || "").trim();
-        if (adminToken) requestHeaders["Authorization"] = `Bearer ${adminToken}`;
+        if (setupToken) requestHeaders["Authorization"] = `Bearer ${setupToken}`;
       }
       const endpoint = inviteInfo ? "/api/invites/accept" : (authSetupRequired ? "/api/auth/setup" : "/api/auth/login");
       const response = await fetch(endpoint, {
@@ -219,6 +237,17 @@ async function setupAccountAuth() {
       });
       const result = await response.json().catch(() => ({ detail: "Sign-in request failed." }));
       if (!response.ok) throw new Error(result.detail || "Sign-in request failed.");
+      if (authSetupRequired && !inviteInfo) {
+        // Account created and signed in; show the "ready" step before opening the console.
+        role = result.user?.role || "";
+        token = "__omnivoice_cookie__";
+        sessionStorage.removeItem("omni-token");
+        setupStep = 3;
+        setupToken = "";
+        configureAuthForm();
+        $("auth-done-open").focus();
+        return;
+      }
       gate.hidden = true;
       document.body.classList.remove("console-locked");
       authSetupRequired = false;
@@ -234,65 +263,135 @@ async function setupAccountAuth() {
       submit.disabled = false;
     }
   });
+  $("auth-back").addEventListener("click", () => {
+    setupStep = 1;
+    $("auth-error").textContent = "";
+    configureAuthForm();
+  });
+  $("auth-done-open").addEventListener("click", async () => {
+    gate.hidden = true;
+    document.body.classList.remove("console-locked");
+    authSetupRequired = false;
+    setupStep = 1;
+    await refresh();
+  });
+  document.querySelectorAll("#auth-form .reveal").forEach(button => {
+    button.addEventListener("click", () => {
+      const input = $(button.dataset.reveal);
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      button.textContent = show ? "Hide" : "Show";
+      button.setAttribute("aria-pressed", String(show));
+    });
+  });
+  $("auth-password").addEventListener("input", updatePasswordRules);
   // The submit handler must exist even when the page loads already signed in,
   // otherwise signing out and back in would fall through to a native form submit.
   if (signedIn) await refresh();
 }
 
+function showAuthFields({ name = false, admin = false, email = true, password = true, remember = false }) {
+  const set = (id, visible) => { const el = $(id); if (el) el.hidden = !visible; };
+  set("auth-name-label", name); set("auth-admin-label", admin); set("auth-email-label", email);
+  set("auth-password-label", password); set("auth-remember-label", remember);
+  // Fields that are not on screen are disabled, so a half-typed value in one can never block the
+  // browser's own validation of the visible step (for example after pressing Back).
+  for (const [id, visible] of [["auth-name", name], ["auth-admin-token", admin], ["auth-email", email], ["auth-password", password]]) {
+    $(id).disabled = !visible;
+    $(id).required = visible;
+  }
+}
+
+function resetAuthChrome() {
+  $("auth-steps").hidden = true;
+  $("auth-back").hidden = true;
+  $("auth-done").hidden = true;
+  $("auth-form").hidden = false;
+}
+
+function updatePasswordRules() {
+  const rules = $("auth-password-rules");
+  if (!rules || rules.hidden) return;
+  const length = $("auth-password").value.length;
+  rules.textContent = length >= 12 ? "\u2713 12 or more characters. Avoid common words and your email." : `${length} of 12 characters. Longer is stronger; avoid common words.`;
+}
+
+// Guided first-run setup: 1 prove you run the server, 2 create the owner account, 3 ready.
+function configureSetupStep() {
+  const step = setupStep;
+  const steps = $("auth-steps");
+  steps.hidden = false;
+  steps.querySelectorAll("li").forEach(item => {
+    const n = Number(item.dataset.step);
+    item.classList.toggle("done", n < step);
+    if (n === step) item.setAttribute("aria-current", "step"); else item.removeAttribute("aria-current");
+  });
+  $("auth-form").hidden = step === 3;
+  $("auth-done").hidden = step !== 3;
+  $("auth-back").hidden = step !== 2;
+  const connectBox = $("auth-admin-connect");
+  if (connectBox) connectBox.hidden = step !== 1;
+  const note = $("auth-note");
+  note.hidden = step !== 1;
+  note.textContent = step === 1 ? "Client staff do not need this: ask your platform admin for an invite link." : "";
+  const rules = $("auth-password-rules");
+  rules.hidden = step !== 2;
+  if (step === 1) {
+    showAuthFields({ admin: true, email: false, password: false });
+    $("auth-title").textContent = "Prove you run this server";
+    $("auth-description").textContent = "One-time setup for the platform admin. Enter the administrator token to continue.";
+    $("auth-submit").textContent = "Continue";
+  } else if (step === 2) {
+    showAuthFields({ name: true });
+    $("auth-password").autocomplete = "new-password";
+    $("auth-password").minLength = 12;
+    $("auth-title").textContent = "Create your owner account";
+    $("auth-description").textContent = "This account lets you add clients and invite their staff. Choose your own password.";
+    $("auth-submit").textContent = "Create owner account";
+    updatePasswordRules();
+  } else {
+    $("auth-title").textContent = "You are all set";
+    $("auth-description").textContent = "";
+  }
+}
+
 function configureAuthForm() {
   if (inviteInfo) return configureInviteForm();
-  // Clients only ever see sign-in. The token path is for platform admins, behind a small toggle;
-  // on the one-time setup screen it stays open because the admin is who that screen is for.
-  const connectBox = $("auth-admin-connect");
-  const connectToggle = $("auth-admin-toggle");
-  if (connectBox) connectBox.hidden = !authSetupRequired;
-  if (connectToggle) { connectToggle.hidden = authSetupRequired; connectToggle.setAttribute("aria-expanded", String(authSetupRequired)); }
-  const clientHelp = $("auth-client-help");
-  if (clientHelp) clientHelp.hidden = authSetupRequired;
   const emailInput = $("auth-email");
   if (emailInput) { emailInput.readOnly = false; }
-  const nameLabel = $("auth-name-label");
-  const rememberLabel = $("auth-remember-label");
-  const nameInput = $("auth-name");
-  const passwordInput = $("auth-password");
-  if (nameLabel) nameLabel.hidden = !authSetupRequired;
-  const adminLabel = $("auth-admin-label");
-  if (adminLabel) adminLabel.hidden = !authSetupRequired;
-  const adminInput = $("auth-admin-token");
-  if (adminInput) adminInput.required = authSetupRequired;
-  if (rememberLabel) rememberLabel.hidden = authSetupRequired;
-  if (nameInput) nameInput.required = authSetupRequired;
-  if (passwordInput) {
-    passwordInput.autocomplete = authSetupRequired ? "new-password" : "current-password";
-    passwordInput.minLength = authSetupRequired ? 12 : 1;
-  }
-  $("auth-title").textContent = authSetupRequired ? "Set up this OmniVoice server" : "Sign in to your workspace";
-  $("auth-description").textContent = authSetupRequired
-    ? "One-time step for the platform admin who runs this server: create the first owner account. You can then add clients and their staff from the console."
-    : "Use the email and password for your OmniVoice account.";
-  const note = $("auth-note");
-  if (note) {
-    note.hidden = !authSetupRequired;
-    note.textContent = authSetupRequired
-      ? "The administrator token is set on the server (OMNI_ADMIN_TOKEN) and proves you control it. Client staff do not need it: ask your platform admin for an account."
-      : "";
-  }
+  const connectBox = $("auth-admin-connect");
+  const connectToggle = $("auth-admin-toggle");
+  const clientHelp = $("auth-client-help");
   const connectHelp = $("auth-connect-help");
-  if (connectHelp) {
-    connectHelp.textContent = authSetupRequired
-      ? "Platform admins can also connect with the administrator token without creating an account."
-      : "Platform admins and API-token users can connect with a token instead.";
+  if (authSetupRequired) {
+    if (connectToggle) connectToggle.hidden = true;
+    if (clientHelp) clientHelp.hidden = true;
+    if (connectHelp) connectHelp.textContent = "Platform admins can also connect with the administrator token without creating an account.";
+    return configureSetupStep();
   }
-  $("auth-submit").textContent = authSetupRequired ? "Create owner account" : "Sign in";
+  // Clients only ever see sign-in. The token path is for platform admins, behind a small toggle.
+  resetAuthChrome();
+  showAuthFields({ remember: true });
+  if (connectBox) connectBox.hidden = true;
+  if (connectToggle) { connectToggle.hidden = false; connectToggle.setAttribute("aria-expanded", "false"); }
+  if (clientHelp) clientHelp.hidden = false;
+  if (connectHelp) connectHelp.textContent = "Platform admins and API-token users can connect with a token instead.";
+  $("auth-password").autocomplete = "current-password";
+  $("auth-password").minLength = 1;
+  $("auth-password-rules").hidden = true;
+  $("auth-note").hidden = true;
+  $("auth-note").textContent = "";
+  $("auth-title").textContent = "Sign in to your workspace";
+  $("auth-description").textContent = "Use the email and password for your OmniVoice account.";
+  $("auth-submit").textContent = "Sign in";
 }
 
 function configureInviteForm() {
   const roleLabel = { owner: "the owner", operator: "an operator", "read-only": "a read-only member" }[inviteInfo.role] || "a member";
-  $("auth-name-label").hidden = false;
-  $("auth-name").required = true;
-  $("auth-admin-label").hidden = true;
-  $("auth-admin-token").required = false;
-  $("auth-remember-label").hidden = true;
+  resetAuthChrome();
+  showAuthFields({ name: true });
+  $("auth-password-rules").hidden = false;
+  updatePasswordRules();
   const emailInput = $("auth-email");
   if (inviteInfo.email) { emailInput.value = inviteInfo.email; emailInput.readOnly = true; }
   const passwordInput = $("auth-password");

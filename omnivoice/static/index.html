@@ -16,18 +16,40 @@
     <div class="auth-panel">
       <div class="auth-mark" aria-hidden="true"><img src="/static/brand/omnivoice-mark.png" alt=""></div>
       <p class="eyebrow">OMNIVOICE / OPERATIONS</p>
+      <ol id="auth-steps" class="auth-steps" aria-label="Setup progress" hidden>
+        <li data-step="1"><span aria-hidden="true">1</span>Server</li>
+        <li data-step="2"><span aria-hidden="true">2</span>Account</li>
+        <li data-step="3"><span aria-hidden="true">3</span>Ready</li>
+      </ol>
       <h1 id="auth-title">Sign in to your workspace</h1>
       <p id="auth-description">Use your OmniVoice account to open the operations console.</p>
       <p id="auth-note" class="help" hidden></p>
       <form id="auth-form">
         <label id="auth-name-label" class="field" hidden>Full name<input id="auth-name" name="name" autocomplete="name" minlength="2"></label>
-        <label id="auth-admin-label" class="field" hidden>Administrator token<input id="auth-admin-token" name="admin_token" type="password" autocomplete="off"></label>
-        <label class="field">Email<input id="auth-email" name="email" type="email" autocomplete="username" required></label>
-        <label class="field">Password<input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="12" required></label>
+        <div id="auth-admin-label" class="field" hidden>
+          <label for="auth-admin-token">Administrator token</label>
+          <div class="field-row"><input id="auth-admin-token" name="admin_token" type="password" autocomplete="off"><button class="link-btn reveal" type="button" data-reveal="auth-admin-token" aria-pressed="false">Show</button></div>
+          <p class="help">Find it in the server settings as OMNI_ADMIN_TOKEN. It proves you run this server and is not saved by this page.</p>
+        </div>
+        <label id="auth-email-label" class="field">Email<input id="auth-email" name="email" type="email" autocomplete="username" required></label>
+        <div id="auth-password-label" class="field">
+          <label for="auth-password">Password</label>
+          <div class="field-row"><input id="auth-password" name="password" type="password" autocomplete="current-password" minlength="12" required><button class="link-btn reveal" type="button" data-reveal="auth-password" aria-pressed="false">Show</button></div>
+          <p id="auth-password-rules" class="help" hidden></p>
+        </div>
         <label id="auth-remember-label" class="checkbox-label"><input id="auth-remember" name="remember" type="checkbox"> Keep me signed in</label>
         <p id="auth-error" class="form-error" role="alert"></p>
         <button id="auth-submit" class="primary-btn" type="submit">Sign in</button>
+        <button id="auth-back" class="secondary-btn" type="button" hidden>Back</button>
       </form>
+      <div id="auth-done" class="auth-done" hidden>
+        <p>Your owner account is ready and you are signed in. Next:</p>
+        <ol>
+          <li>Create your first client, for example a clinic.</li>
+          <li>Press &ldquo;Invite someone&rdquo; and send them their link. They never need your administrator token.</li>
+        </ol>
+        <button id="auth-done-open" class="primary-btn" type="button">Open the console</button>
+      </div>
       <p id="auth-client-help" class="help">New to OmniVoice? Your account is created from an invite link that your OmniVoice team sends you.</p>
       <button id="auth-admin-toggle" class="link-btn" type="button" aria-expanded="false" aria-controls="auth-admin-connect" hidden>Platform admin? Connect with a token</button>
       <div id="auth-admin-connect" hidden>

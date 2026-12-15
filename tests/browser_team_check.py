@@ -85,12 +85,15 @@ def main():
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{port}")
-            page.get_by_role("heading", name="Set up this OmniVoice server").wait_for()
+            page.get_by_role("heading", name="Prove you run this server").wait_for()
             page.fill("#auth-admin-token", ADMIN_TOKEN)
+            page.click("#auth-submit")
+            page.get_by_role("heading", name="Create your owner account").wait_for()
             page.fill("#auth-name", "Owner")
             page.fill("#auth-email", OWNER[0])
             page.fill("#auth-password", OWNER[1])
             page.click("#auth-submit")
+            page.get_by_role("button", name="Open the console").click()
             page.get_by_role("button", name="Disconnect", exact=True).wait_for()
 
             team_nav = page.locator('.nav[data-page="team"]')

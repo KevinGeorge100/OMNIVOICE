@@ -407,8 +407,8 @@ def create_app(settings=None, *, research_client=None):
             "setup_required": await services.store.one(PLATFORM_ACCOUNT) is None,
         }
 
-    @app.post("/api/auth/setup")
-    async def auth_setup(body: SetupInput, request: Request, response: Response):
+    async def prove_setup(request: Request) -> None:
+        """Shared gate for first-time setup and its pre-check; raises unless setup is allowed."""
         reject_cross_site(request)
         source = request.client.host if request.client else "unknown"
         if not services.capacity.allow_api("auth_setup", source, 10):
@@ -425,6 +425,15 @@ def create_app(settings=None, *, research_client=None):
             allowed = source in {"127.0.0.1", "::1", "localhost"}
         if not allowed:
             raise HTTPException(403, "Initial setup requires the administrator token")
+
+    @app.post("/api/auth/setup/check", status_code=204)
+    async def auth_setup_check(request: Request):
+        """Lets the setup page reject a wrong token at step 1. Changes nothing; same proof and rate limit."""
+        await prove_setup(request)
+
+    @app.post("/api/auth/setup")
+    async def auth_setup(body: SetupInput, request: Request, response: Response):
+        await prove_setup(request)
         email = body.email.strip().lower()
         if problem := weakness(body.password, email):
             raise HTTPException(422, problem)

@@ -54,16 +54,43 @@ def main():
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{port}")
-            page.get_by_role("heading", name="Set up this OmniVoice server").wait_for()
+            page.get_by_role("heading", name="Prove you run this server").wait_for()
             assert page.locator(".auth-mark img").evaluate("img => img.complete && img.naturalWidth > 0")
+            assert page.locator('#auth-steps li[aria-current="step"]').inner_text().strip().endswith("Server")
+            assert page.locator("#auth-email").is_hidden() and page.locator("#auth-password").is_hidden()
+            # Step 1: a wrong token is refused here, before any account details are asked for.
+            page.fill("#auth-admin-token", "not-the-token")
+            page.click("#auth-submit")
+            page.wait_for_selector("#auth-error:not(:empty)")
+            assert "not correct" in page.locator("#auth-error").inner_text()
+            page.get_by_role("heading", name="Prove you run this server").wait_for()
+            # The token can be revealed and hidden.
+            assert page.locator("#auth-admin-token").get_attribute("type") == "password"
+            page.locator('[data-reveal="auth-admin-token"]').click()
+            assert page.locator("#auth-admin-token").get_attribute("type") == "text"
+            page.locator('[data-reveal="auth-admin-token"]').click()
             page.fill("#auth-admin-token", "isolated-account-test-token")
+            page.click("#auth-submit")
+            # Step 2: account details, with a live password rule and a way back.
+            page.get_by_role("heading", name="Create your owner account").wait_for()
+            assert page.locator("#auth-admin-token").is_hidden()
+            page.fill("#auth-password", "short")
+            assert "5 of 12" in page.locator("#auth-password-rules").inner_text()
+            page.get_by_role("button", name="Back").click()
+            page.get_by_role("heading", name="Prove you run this server").wait_for()
+            page.click("#auth-submit")
+            page.get_by_role("heading", name="Create your owner account").wait_for()
             page.fill("#auth-name", "QA Owner")
             page.fill("#auth-email", "qa@example.com")
             page.fill("#auth-password", password)
+            assert "12 or more" in page.locator("#auth-password-rules").inner_text()
             page.click("#auth-submit")
+            # Step 3: ready, then the console opens.
+            page.get_by_role("heading", name="You are all set").wait_for()
+            page.get_by_role("button", name="Open the console").click()
             disconnect = page.get_by_role("button", name="Disconnect", exact=True)
             disconnect.wait_for()
-            checks.append("account setup")
+            checks.append("guided setup: token checked first, account, ready, console")
             assert page.locator("#bookings-list").count() == 1
             checks.append("bookings panel")
             page.reload()
