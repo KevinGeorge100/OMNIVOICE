@@ -72,6 +72,16 @@ def main():
             disconnect.click()
             page.get_by_role("heading", name="Sign in to your workspace").wait_for()
             checks.append("logout")
+
+            # After setup the page is a client sign-in: no admin token field, token path tucked away.
+            assert page.get_by_label("Administrator token").is_hidden()
+            assert page.get_by_text("invite link that your OmniVoice team sends you").is_visible()
+            assert page.get_by_role("button", name="Connect console", exact=True).is_hidden()
+            page.get_by_role("button", name="Platform admin? Connect with a token").click()
+            assert page.get_by_role("button", name="Connect console", exact=True).is_visible()
+            page.get_by_role("button", name="Platform admin? Connect with a token").click()
+            assert page.get_by_role("button", name="Connect console", exact=True).is_hidden()
+            checks.append("client sign-in hides the token path behind a platform-admin toggle")
             page.fill("#auth-email", "qa@example.com")
             page.fill("#auth-password", "wrong-password-xx")
             page.click("#auth-submit")
