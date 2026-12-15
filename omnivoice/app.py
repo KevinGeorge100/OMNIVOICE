@@ -940,6 +940,16 @@ def create_app(settings=None, *, research_client=None):
             raise HTTPException(404, "Doctor not found") from None
         return {"id": slot_id}
 
+    @app.get("/api/tenants/{tenant_id}/appointment-slots")
+    async def appointment_slot_summary(tenant=Depends(tenant_access)):
+        """Counts only (no patient data): lets the setup checklist tell whether slots exist."""
+        rows = await services.store.rows(
+            "SELECT status,COUNT(*) AS n FROM appointment_slots WHERE tenant_id=? GROUP BY status",
+            (tenant["id"],),
+        )
+        counts = {row["status"]: row["n"] for row in rows}
+        return {"available": counts.get("available", 0), "booked": counts.get("booked", 0)}
+
     @app.get("/api/tenants/{tenant_id}/appointments")
     async def list_appointments(tenant=Depends(tenant_access)):
         return await services.store.rows(

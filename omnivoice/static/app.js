@@ -9,6 +9,7 @@ let calls = [];
 let actions = [];
 let bookings = [];
 let doctors = [];
+let slotSummary = { available: 0, booked: 0 };
 let tools = [];
 let submitHandler = null;
 let refreshInProgress = false;
@@ -379,9 +380,22 @@ function addSlot() {
   });
 }
 
+// Questions only: the answers must come from the clinic, never from us.
+const clinicQuestionSuggestions = [
+  "What are your opening hours?",
+  "Which departments do you have?",
+  "Which days does the paediatrician see patients?",
+  "Where are you located?",
+  "What should I bring to my first visit?",
+  "How do I book an appointment?",
+  "Do you give medical advice over the phone?",
+];
+
 function addFAQ() {
   if (!requireTenant()) return;
-  modal("Add an approved answer", `${field("Caller question", "question")}${area("Business-approved answer", "answer")}<label class="checkbox-label"><input name="approved" type="checkbox"> I approve this answer for direct playback on matching questions.</label><p class="help">Unapproved answers can support retrieval but cannot bypass inference.</p>`, async form => {
+  const suggestions = isClinic() ? clinicQuestionSuggestions : [];
+  const questionField = `<label class="field">Caller question<input name="question" list="faq-suggestions" autocomplete="off" required><datalist id="faq-suggestions">${suggestions.map(q => `<option value="${esc(q)}"></option>`).join("")}</datalist></label>${suggestions.length ? '<p class="help">Pick a suggested question or type your own, then write the real answer for your clinic.</p>' : ""}`;
+  modal("Add an approved answer", `${questionField}${area("Business-approved answer", "answer")}<label class="checkbox-label"><input name="approved" type="checkbox"> I approve this answer for direct playback on matching questions.</label><p class="help">Unapproved answers can support retrieval but cannot bypass inference.</p>`, async form => {
     await api(route("faqs"), {
       method: "POST",
       body: JSON.stringify({
@@ -564,19 +578,31 @@ function render() {
   if (hintCache) hintCache.textContent = allTurns.length ? `${hits} hits recorded` : "+ Add approved FAQ";
 
   // Interactive Checklist with Progress Bar
-  const steps = [
-    { done: !!tenantId, label: "Create your client workspace", action: "createTenant", btn: "Create" },
-    { done: knowledge.length > 0, label: "Add business knowledge & approved FAQs", action: "upload", btn: "Upload" },
-    { done: lines.length > 0, label: "Connect an Exotel, Vobiz, or Twilio phone line", action: "addLine", btn: "Connect" },
-    { done: !!state.voice_ready, label: "Configure regional speech & reasoning runtime", action: "settings", btn: "Configure" }
+  // Progress is derived from existing data, so it survives reloads and needs no extra storage.
+  // Each step names the least role that may do it; steps the person cannot do say who does.
+  const slotCount = slotSummary.available + slotSummary.booked;
+  const approvedFaq = knowledge.some(k => k.approved);
+  const steps = tenantId && isClinic() ? [
+    { done: true, label: "Create your client workspace", action: "createTenant", btn: "Create", min: "admin" },
+    { done: doctors.length > 0, label: "Add your doctors and their departments", action: "addDoctor", btn: "Add doctor", min: "operator" },
+    { done: slotCount > 0, label: "Add appointment slots for a doctor", action: "addSlot", btn: "Add slot", min: "operator", blocked: !doctors.length },
+    { done: approvedFaq, label: "Add approved answers to common questions", action: "addFaq", btn: "Add answer", min: "client-owner" },
+    { done: lines.length > 0, label: "Connect your phone number (set up by your OmniVoice team)", action: "addLine", btn: "Connect", min: "admin" },
+    { done: !!state.voice_ready, label: "Voice runtime ready", action: "settings", btn: "Check", min: "read-only" }
+  ] : [
+    { done: !!tenantId, label: "Create your client workspace", action: "createTenant", btn: "Create", min: "admin" },
+    { done: approvedFaq || knowledge.length > 0, label: "Add business knowledge & approved FAQs", action: "upload", btn: "Upload", min: "client-owner" },
+    { done: lines.length > 0, label: "Connect an Exotel, Vobiz, or Twilio phone line", action: "addLine", btn: "Connect", min: "admin" },
+    { done: !!state.voice_ready, label: "Configure regional speech & reasoning runtime", action: "settings", btn: "Configure", min: "read-only" }
   ];
+  const total = steps.length;
   const completed = steps.filter(s => s.done).length;
   const fillEl = $("checklist-fill");
-  if (fillEl) fillEl.style.width = `${(completed / 4) * 100}%`;
+  if (fillEl) fillEl.style.width = `${(completed / total) * 100}%`;
   const pctEl = $("checklist-pct");
-  if (pctEl) pctEl.textContent = `${Math.round((completed / 4) * 100)}%`;
+  if (pctEl) pctEl.textContent = `${Math.round((completed / total) * 100)}%`;
   const progressLabel = $("checklist-progress-label");
-  if (progressLabel) progressLabel.textContent = `${completed} of 4 steps completed`;
+  if (progressLabel) progressLabel.textContent = `${completed} of ${total} steps completed`;
 
   const checklistEl = $("checklist");
   if (checklistEl) {
@@ -586,7 +612,7 @@ function render() {
           <span class="check-circle" aria-hidden="true">${s.done ? "✓" : ""}</span>
           <span>${s.label}</span>
         </div>
-        <button class="check-btn" type="button" data-check-action="${s.action}" ${s.done || (s.action !== "settings" && !can("admin")) ? "disabled" : ""}>${s.done ? "Done" : s.btn}</button>
+        <button class="check-btn" type="button" data-check-action="${s.action}" ${s.done || s.blocked || !can(s.min) ? "disabled" : ""}>${s.done ? "Done" : (!can(s.min) ? (s.min === "admin" ? "By OmniVoice" : "No access") : (s.blocked ? "Add a doctor first" : s.btn))}</button>
       </div>
     `).join("");
   }
@@ -655,8 +681,10 @@ async function refresh() {
       knowledge = []; lines = []; calls = []; actions = []; bookings = []; tools = [];
     }
     doctors = [];
+    slotSummary = { available: 0, booked: 0 };
     if (tenantId && isClinic()) {
       try { doctors = await api(route("doctors")); } catch (error) { notify(`Doctors unavailable: ${error.message}`); }
+      try { slotSummary = await api(route("appointment-slots")); } catch (error) { /* checklist only; the desk still works */ }
     }
     if (typeof loadOperations === "function") await loadOperations();
     if (typeof loadTeam === "function") {
@@ -757,6 +785,9 @@ document.addEventListener("click", async event => {
     if (target.dataset.checkAction === "createTenant") createTenant();
     if (target.dataset.checkAction === "upload") upload();
     if (target.dataset.checkAction === "addLine") addLine();
+    if (target.dataset.checkAction === "addDoctor") addDoctor();
+    if (target.dataset.checkAction === "addSlot") addSlot();
+    if (target.dataset.checkAction === "addFaq") addFAQ();
     if (target.dataset.checkAction === "settings") showPage("settings");
     if (target.dataset.delete) {
       modal("Remove this knowledge entry?", "<p>This removes the source and invalidates its cached answers.</p>", async () => {

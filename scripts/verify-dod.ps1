@@ -106,6 +106,11 @@ if ($LASTEXITCODE -ne 0) {
     Write-Error "GATE 4 FAILED: Browser client-invite onboarding check failed."
     exit $LASTEXITCODE
 }
+& $VenvPython tests/browser_wizard_check.py
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "GATE 4 FAILED: Browser client setup checklist check failed."
+    exit $LASTEXITCODE
+}
 Write-Host "[4/6] Browser E2E Check: PASSED" -ForegroundColor Green
 
 # --- GATE 5: Git Hygiene & Privacy Verification ---
