@@ -241,7 +241,14 @@ async function setupAccountAuth() {
 
 function configureAuthForm() {
   if (inviteInfo) return configureInviteForm();
-  $("auth-connect").hidden = false;
+  // Clients only ever see sign-in. The token path is for platform admins, behind a small toggle;
+  // on the one-time setup screen it stays open because the admin is who that screen is for.
+  const connectBox = $("auth-admin-connect");
+  const connectToggle = $("auth-admin-toggle");
+  if (connectBox) connectBox.hidden = !authSetupRequired;
+  if (connectToggle) { connectToggle.hidden = authSetupRequired; connectToggle.setAttribute("aria-expanded", String(authSetupRequired)); }
+  const clientHelp = $("auth-client-help");
+  if (clientHelp) clientHelp.hidden = authSetupRequired;
   const emailInput = $("auth-email");
   if (emailInput) { emailInput.readOnly = false; }
   const nameLabel = $("auth-name-label");
@@ -274,7 +281,7 @@ function configureAuthForm() {
   if (connectHelp) {
     connectHelp.textContent = authSetupRequired
       ? "Platform admins can also connect with the administrator token without creating an account."
-      : "Client staff: sign in above. Platform admins and API-token users can connect with a token instead.";
+      : "Platform admins and API-token users can connect with a token instead.";
   }
   $("auth-submit").textContent = authSetupRequired ? "Create owner account" : "Sign in";
 }
@@ -298,8 +305,9 @@ function configureInviteForm() {
   const note = $("auth-note");
   note.hidden = false;
   note.textContent = "Your password is yours alone: use at least 12 characters. You do not need any server token.";
-  $("auth-connect").hidden = true;
-  $("auth-connect-help").textContent = "";
+  if ($("auth-admin-connect")) $("auth-admin-connect").hidden = true;
+  if ($("auth-admin-toggle")) $("auth-admin-toggle").hidden = true;
+  if ($("auth-client-help")) $("auth-client-help").hidden = true;
   $("auth-submit").textContent = "Create my account";
 }
 
@@ -720,6 +728,11 @@ $("modal").addEventListener("close", () => {
 });
 
 $("auth-connect")?.addEventListener("click", connectWithToken);
+$("auth-admin-toggle")?.addEventListener("click", () => {
+  const box = $("auth-admin-connect");
+  box.hidden = !box.hidden;
+  $("auth-admin-toggle").setAttribute("aria-expanded", String(!box.hidden));
+});
 $("login-button").onclick = () => {
   if (token) {
     fetch("/api/auth/logout", { method: "POST" }).finally(() => {

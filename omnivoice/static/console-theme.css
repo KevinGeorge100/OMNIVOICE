@@ -333,6 +333,7 @@ dialog#modal:has(.inspector) .modal-actions, dialog#modal:has(.live-inspector) .
 .field { gap: 8px; font-size: 12px; }
 .field textarea { min-height: 110px; }
 .help, .checkbox-label { font-size: 12px; }
+.link-btn { background: none; border: 0; padding: 4px 0; color: var(--muted, #5b6b70); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
 .modal-actions { gap: 10px; }
 .inspector { gap: 19px; }
 .inspector-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: 10px; background: var(--surface-raised); }
