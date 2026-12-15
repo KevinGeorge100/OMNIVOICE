@@ -46,6 +46,9 @@ from .models import (
     DialInput,
     DoctorInput,
     FAQInput,
+    InviteAccept,
+    InviteCreate,
+    InviteLookup,
     LineInput,
     LoginInput,
     PasswordChange,
@@ -322,7 +325,9 @@ def create_app(settings=None, *, research_client=None):
     ):
         return await resolve_actor(who, authorization, omni_session)
 
-    role_rank = {"read-only": 1, "operator": 2, "admin": 3}
+    # "owner" is the client's own administrator (one tenant only): it manages that client's content
+    # and staff, but not tools, phone lines or outbound dialling, which stay with the platform admin.
+    role_rank = {"read-only": 1, "operator": 2, "owner": 3, "admin": 4}
 
     async def tenant_role(tenant_id: str, who: str):
         """Effective role of an identity inside one tenant, or None when it has no access."""
@@ -352,7 +357,8 @@ def create_app(settings=None, *, research_client=None):
 
     tenant_access = tenant_requires("read-only")  # any role may read
     tenant_operator = tenant_requires("operator")  # operational data entry
-    tenant_manager = tenant_requires("admin")  # configuration, knowledge, lines, spend
+    tenant_owner = tenant_requires("owner")  # client content (FAQs, knowledge) and client staff
+    tenant_manager = tenant_requires("admin")  # platform admin: tools, lines, spend
 
     async def create_user_session(user_id: str, remember: bool):
         raw = secrets.token_urlsafe(32)
@@ -379,6 +385,9 @@ def create_app(settings=None, *, research_client=None):
         forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
         return request.url.scheme == "https" or forwarded == "https"
 
+    # Client accounts (joined by invite) must not close platform setup: only platform roles count.
+    PLATFORM_ACCOUNT = "SELECT id FROM users WHERE role IN ('owner','admin') LIMIT 1"
+
     @app.get("/api/auth/status")
     async def auth_status(request: Request):
         cookie = request.cookies.get("omni_session")
@@ -395,7 +404,7 @@ def create_app(settings=None, *, research_client=None):
                 }
         return {
             "authenticated": False,
-            "setup_required": await services.store.one("SELECT id FROM users LIMIT 1") is None,
+            "setup_required": await services.store.one(PLATFORM_ACCOUNT) is None,
         }
 
     @app.post("/api/auth/setup")
@@ -404,7 +413,7 @@ def create_app(settings=None, *, research_client=None):
         source = request.client.host if request.client else "unknown"
         if not services.capacity.allow_api("auth_setup", source, 10):
             raise HTTPException(429, "Too many setup attempts", headers={"Retry-After": "60"})
-        if await services.store.one("SELECT id FROM users LIMIT 1"):
+        if await services.store.one(PLATFORM_ACCOUNT):
             raise HTTPException(409, "Initial setup is already complete")
         # The first owner gets administrator access, so setup must be proven, not first-come:
         # the configured admin token, or (with no admin token configured) a loopback client.
@@ -423,7 +432,7 @@ def create_app(settings=None, *, research_client=None):
         hashed = await asyncio.to_thread(password_hash, body.password)
         # Atomic: the row is inserted only while the users table is still empty.
         inserted = await services.store.execute(
-            "INSERT INTO users SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM users)",
+            "INSERT INTO users SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM users WHERE role IN ('owner','admin'))",
             (user_id, body.name.strip(), email, hashed, "owner", time.time()),
         )
         if not inserted:
@@ -547,9 +556,10 @@ def create_app(settings=None, *, research_client=None):
 
     def membership_statements(user_id: str, role: str, tenant_ids: list[str]):
         statements = [("DELETE FROM tenant_members WHERE user_id=?", (user_id,))]
-        if role in ("operator", "read-only"):
+        if role in ("operator", "read-only", "client-owner"):
+            member_role = "owner" if role == "client-owner" else role
             statements += [
-                ("INSERT INTO tenant_members VALUES (?,?,?)", (tenant_id, user_id, role))
+                ("INSERT INTO tenant_members VALUES (?,?,?)", (tenant_id, user_id, member_role))
                 for tenant_id in tenant_ids
             ]
         return statements
@@ -575,6 +585,98 @@ def create_app(settings=None, *, research_client=None):
             else:
                 row["actor_label"] = names.get(row["actor"], "deleted account")
         return rows
+
+    invite_lifetime = 7 * 86400
+
+    async def open_invite(token: str):
+        """The invite behind a raw token while it is unused and unexpired, else None."""
+        row = await services.store.one(
+            "SELECT i.id,i.tenant_id,i.role,i.email,i.expires,i.used_at,t.name AS tenant_name "
+            "FROM invites i JOIN tenants t ON t.id=i.tenant_id WHERE i.token_hash=?",
+            (token_hash(token),),
+        )
+        if not row or row["used_at"] is not None or row["expires"] <= time.time():
+            return None
+        return row
+
+    @app.post("/api/tenants/{tenant_id}/invites", status_code=201)
+    async def create_invite(
+        body: InviteCreate, tenant=Depends(tenant_owner), who=Depends(identity),
+        actor: str = Depends(acting),
+    ):
+        """One-time invite link. The raw token is returned once and only its hash is stored."""
+        limit_api("invite_create", tenant["id"], 30)
+        if body.role == "owner" and who != "admin":
+            raise HTTPException(403, "Only the platform admin can invite a client owner")
+        email = body.email.strip().lower() if body.email else None
+        if email and await services.store.one("SELECT id FROM users WHERE email=?", (email,)):
+            raise HTTPException(409, "A user with that email already exists")
+        raw = secrets.token_urlsafe(32)
+        now = time.time()
+        await services.store.batch([
+            ("INSERT INTO invites VALUES (?,?,?,?,?,?,?,?,NULL)",
+             (uuid4().hex, token_hash(raw), tenant["id"], body.role, email, actor, now, now + invite_lifetime)),
+            audit_statement(actor, "invite.created", tenant["id"], email or "",
+                            {"role": body.role, "tenant": tenant["name"]}),
+        ])
+        return {"token": raw, "role": body.role, "tenant": tenant["name"], "expires": now + invite_lifetime}
+
+    @app.post("/api/invites/lookup")
+    async def lookup_invite(body: InviteLookup, request: Request):
+        source = request.client.host if request.client else "unknown"
+        if not services.capacity.allow_api("invite_lookup", source, 30):
+            raise HTTPException(429, "Too many attempts", headers={"Retry-After": "60"})
+        row = await open_invite(body.token)
+        if not row:
+            raise HTTPException(404, "This invite link is invalid, used or expired")
+        return {"tenant": row["tenant_name"], "role": row["role"], "email": row["email"]}
+
+    @app.post("/api/invites/accept")
+    async def accept_invite(
+        body: InviteAccept, request: Request, response: Response,
+    ):
+        reject_cross_site(request)
+        source = request.client.host if request.client else "unknown"
+        if not services.capacity.allow_api("invite_accept", source, 10):
+            raise HTTPException(429, "Too many attempts", headers={"Retry-After": "60"})
+        row = await open_invite(body.token)
+        if not row:
+            raise HTTPException(404, "This invite link is invalid, used or expired")
+        email = body.email.strip().lower()
+        if row["email"] and row["email"] != email:
+            raise HTTPException(422, "Use the email address this invite was sent to")
+        if problem := weakness(body.password, email):
+            raise HTTPException(422, problem)
+        if await services.store.one("SELECT id FROM users WHERE email=?", (email,)):
+            raise HTTPException(409, "A user with that email already exists")
+        user_id = uuid4().hex
+        global_role = "client-owner" if row["role"] == "owner" else row["role"]
+        hashed = await asyncio.to_thread(password_hash, body.password)
+        now = time.time()
+        try:
+            # The claim is the first statement: if another request used the invite first it
+            # changes no row and the whole batch is rolled back.
+            await services.store.batch([
+                ("UPDATE invites SET used_at=? WHERE id=? AND used_at IS NULL AND expires>?",
+                 (now, row["id"], now)),
+                ("INSERT INTO users VALUES (?,?,?,?,?,?)",
+                 (user_id, body.name.strip(), email, hashed, global_role, now)),
+                ("INSERT INTO tenant_members VALUES (?,?,?)", (row["tenant_id"], user_id, row["role"])),
+                audit_statement(user_id, "invite.accepted", user_id, email,
+                                {"role": row["role"], "tenant_ids": [row["tenant_id"]]}),
+            ], must_change=0)
+        except LookupError:
+            raise HTTPException(404, "This invite link is invalid, used or expired") from None
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "A user with that email already exists") from None
+        raw, expires = await create_user_session(user_id, remember=False)
+        response.set_cookie(
+            "omni_session", raw, max_age=int(expires - time.time()),
+            httponly=True, samesite="lax", secure=cookie_secure(request),
+        )
+        return {"authenticated": True, "user": {
+            "id": user_id, "name": body.name.strip(), "email": email, "role": global_role,
+        }}
 
     @app.get("/api/users", dependencies=[Depends(owner)])
     async def list_users():
@@ -624,8 +726,8 @@ def create_app(settings=None, *, research_client=None):
             tenant_ids = await valid_member_tenants(
                 body.tenant_ids if body.tenant_ids is not None else before["tenant_ids"],
             )
-            if role in ("operator", "read-only") and not tenant_ids:
-                raise HTTPException(422, "Operators and read-only members need at least one tenant")
+            if role in ("operator", "read-only", "client-owner") and not tenant_ids:
+                raise HTTPException(422, "Operators, read-only members and client owners need at least one tenant")
             if role == "admin":
                 if body.tenant_ids:
                     raise HTTPException(422, "Administrators have access to every tenant; omit tenant_ids")
@@ -752,7 +854,7 @@ def create_app(settings=None, *, research_client=None):
         if who.startswith("member:"):
             return await services.store.rows(
                 "SELECT t.id,t.name,t.created,COALESCE(json_extract(t.config,'$.vertical'),'sales') AS vertical FROM tenants t JOIN tenant_members m ON m.tenant_id=t.id "
-                "WHERE m.user_id=? AND m.role IN ('operator','read-only') ORDER BY t.created DESC",
+                "WHERE m.user_id=? AND m.role IN ('operator','read-only','owner') ORDER BY t.created DESC",
                 (who.removeprefix("member:"),),
             )
         return await services.store.rows("SELECT id,name,created,COALESCE(json_extract(config,'$.vertical'),'sales') AS vertical FROM tenants WHERE id=?", (who,))
@@ -783,7 +885,7 @@ def create_app(settings=None, *, research_client=None):
         )
 
     @app.post("/api/tenants/{tenant_id}/faqs", status_code=201)
-    async def faq(body: FAQInput, tenant=Depends(tenant_manager), actor: str = Depends(acting)):
+    async def faq(body: FAQInput, tenant=Depends(tenant_owner), actor: str = Depends(acting)):
         limit_api("knowledge_write", tenant["id"], 12)
         item = await services.store.add_knowledge(
             tenant["id"], "faq", body.question, body.answer, body.approved,
@@ -851,7 +953,7 @@ def create_app(settings=None, *, research_client=None):
 
     @app.post("/api/tenants/{tenant_id}/documents", status_code=201)
     async def document(
-        file: UploadFile = File(...), tenant=Depends(tenant_manager), actor: str = Depends(acting),
+        file: UploadFile = File(...), tenant=Depends(tenant_owner), actor: str = Depends(acting),
     ):
         limit_api("knowledge_write", tenant["id"], 12)
         raw = await file.read(5 * 1024 * 1024 + 1)
@@ -891,7 +993,7 @@ def create_app(settings=None, *, research_client=None):
 
     @app.delete("/api/tenants/{tenant_id}/knowledge/{item_id}")
     async def delete_knowledge(
-        item_id: str, tenant=Depends(tenant_manager), actor: str = Depends(acting),
+        item_id: str, tenant=Depends(tenant_owner), actor: str = Depends(acting),
     ):
         item = await services.store.one(
             "SELECT kind,title FROM knowledge WHERE id=? AND tenant_id=?", (item_id, tenant["id"]),

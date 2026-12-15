@@ -77,12 +77,12 @@ def main():
                 page.get_by_label("API token", exact=True).fill(TOKEN)
                 page.locator("#submit-modal").click()
                 page.get_by_role("button", name="Disconnect", exact=True).wait_for()
-                page.get_by_role("button", name="New enterprise").click()
-                page.get_by_label("Enterprise name").fill("Live fallback QA — synthetic only")
+                page.get_by_role("button", name="New client").click()
+                page.get_by_label("Client name").fill("Live fallback QA — synthetic only")
                 page.get_by_label("Opening greeting").fill("Synthetic test.")
                 page.get_by_label("Explicit confirmation phrase").fill("yes confirm this test")
                 page.locator("#submit-modal").click()
-                page.get_by_role("heading", name="Enterprise created", exact=True).wait_for()
+                page.get_by_role("heading", name="Client created", exact=True).wait_for()
                 page.locator("#close-modal").click()
 
                 # The stream is stalled, so after the silence window the client must start polling.

@@ -102,6 +102,10 @@ CREATE TABLE IF NOT EXISTS tenant_members (
 CREATE TABLE IF NOT EXISTS audit_log (
  id TEXT PRIMARY KEY, at REAL NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
  target_id TEXT NOT NULL, target_email TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS invites (
+ id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, tenant_id TEXT NOT NULL REFERENCES tenants(id),
+ role TEXT NOT NULL, email TEXT, created_by TEXT NOT NULL, created REAL NOT NULL,
+ expires REAL NOT NULL, used_at REAL);
 CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log(at);
 """
 

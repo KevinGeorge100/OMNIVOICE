@@ -15,11 +15,14 @@ let refreshInProgress = false;
 let modalReturnFocus = null;
 let navCloseTimer = null;
 let authSetupRequired = false;
+let inviteToken = "";
+let inviteInfo = null;
 let role = "";
-const roleRank = { "read-only": 1, operator: 2, admin: 3, owner: 4 };
+// "client-owner" is a client's own administrator: content and staff for one client, no platform controls.
+const roleRank = { "read-only": 1, operator: 2, "client-owner": 3, admin: 4, owner: 5 };
 const can = minimum => (roleRank[role] || 0) >= roleRank[minimum];
 // Pages whose header button writes data: hidden for roles that the server would reject.
-const pageActionRole = { overview: "admin", knowledge: "admin", lines: "admin", calls: "admin", actions: "admin" };
+const pageActionRole = { overview: "admin", knowledge: "client-owner", lines: "admin", calls: "admin", actions: "admin" };
 
 const $ = id => document.getElementById(id);
 const esc = text => (text || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -37,7 +40,7 @@ function showPage(page) {
     else b.removeAttribute("aria-current");
   });
   const titles = {
-    overview: ["Call operations", "Live calls, recent sessions, and workspace readiness.", "＋ New enterprise"],
+    overview: ["Call operations", "Live calls, recent sessions, and workspace readiness.", "＋ New client"],
     workspace: ["Voice agent", "Current workspace configuration and line association.", "View knowledge"],
     knowledge: ["Knowledge", "Private documents and approved FAQ answers.", "Upload document"],
     lines: ["Phone numbers", "Existing Exotel, Vobiz, and Twilio numbers registered for inbound routing.", "Connect number"],
@@ -71,7 +74,7 @@ function applyRole() {
       || !can(pageActionRole[currentPage] || "read-only");
   }
   const addFaq = $("add-faq");
-  if (addFaq) addFaq.hidden = !can("admin");
+  if (addFaq) addFaq.hidden = !can("client-owner");
   if (currentPage === "team" && role !== "owner") showPage("overview");
   const passwordButton = $("change-password-button");
   if (passwordButton) passwordButton.hidden = token !== "__omnivoice_cookie__";  // API tokens have no account password
@@ -127,7 +130,7 @@ async function api(path, options = {}) {
 
 function requireTenant() {
   if (!tenantId) {
-    notify("Please select or create an enterprise workspace first.");
+    notify("Please select or create a client workspace first.");
     return false;
   }
   return true;
@@ -140,7 +143,7 @@ function login() {
 }
 
 function connectWithToken() {
-  modal("Connect to OmniVoice Console", `${field("API token", "token", "password", "Enter your admin or enterprise API token")}<p class="help">Use your configured server admin token to manage all enterprises, or an enterprise token to view scoped resources.</p>`, form => {
+  modal("Connect to OmniVoice Console", `${field("API token", "token", "password", "Enter your admin or client API token")}<p class="help">Use your configured server admin token to manage all clients, or a client token to view scoped resources.</p>`, form => {
     token = form.get("token").trim();
     role = "admin"; // API tokens carry no account role; the server still enforces what they may do
     sessionStorage.setItem("omni-token", token);
@@ -153,12 +156,26 @@ async function setupAccountAuth() {
   if (!gate || !form) return;
 
   let signedIn = false;
+  // An invite link carries its token in the URL fragment, which browsers never send to a server.
+  const invited = new URLSearchParams(location.hash.slice(1)).get("invite");
+  if (invited) history.replaceState(null, "", location.pathname + location.search);
   try {
     const status = await fetch("/api/auth/status", { headers: { "Cache-Control": "no-store" } }).then(async response => {
       if (!response.ok) throw new Error("Could not inspect sign-in status.");
       return response.json();
     });
     authSetupRequired = !!status.setup_required;
+    if (invited && !status.authenticated) {
+      const info = await fetch("/api/invites/lookup", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: invited }),
+      });
+      if (info.ok) {
+        inviteToken = invited;
+        inviteInfo = await info.json();
+      } else {
+        $("auth-error").textContent = "This invite link is invalid, used or expired. Ask for a new one.";
+      }
+    }
     if (status.authenticated) {
       role = status.user?.role || "";
       token = "__omnivoice_cookie__";
@@ -184,7 +201,8 @@ async function setupAccountAuth() {
       email: String(data.get("email") || "").trim(),
       password: String(data.get("password") || ""),
     };
-    if (authSetupRequired) payload.name = String(data.get("name") || "").trim();
+    if (authSetupRequired || inviteInfo) payload.name = String(data.get("name") || "").trim();
+    if (inviteInfo) payload.token = inviteToken;
     payload.remember = data.has("remember");
     try {
       const requestHeaders = { "Content-Type": "application/json" };
@@ -192,7 +210,8 @@ async function setupAccountAuth() {
         const adminToken = String(data.get("admin_token") || "").trim();
         if (adminToken) requestHeaders["Authorization"] = `Bearer ${adminToken}`;
       }
-      const response = await fetch(authSetupRequired ? "/api/auth/setup" : "/api/auth/login", {
+      const endpoint = inviteInfo ? "/api/invites/accept" : (authSetupRequired ? "/api/auth/setup" : "/api/auth/login");
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: requestHeaders,
         body: JSON.stringify(payload),
@@ -202,6 +221,8 @@ async function setupAccountAuth() {
       gate.hidden = true;
       document.body.classList.remove("console-locked");
       authSetupRequired = false;
+      inviteToken = "";
+      inviteInfo = null;
       role = result.user?.role || "";
       token = "__omnivoice_cookie__";
       sessionStorage.removeItem("omni-token");
@@ -218,6 +239,10 @@ async function setupAccountAuth() {
 }
 
 function configureAuthForm() {
+  if (inviteInfo) return configureInviteForm();
+  $("auth-connect").hidden = false;
+  const emailInput = $("auth-email");
+  if (emailInput) { emailInput.readOnly = false; }
   const nameLabel = $("auth-name-label");
   const rememberLabel = $("auth-remember-label");
   const nameInput = $("auth-name");
@@ -233,16 +258,73 @@ function configureAuthForm() {
     passwordInput.autocomplete = authSetupRequired ? "new-password" : "current-password";
     passwordInput.minLength = authSetupRequired ? 12 : 1;
   }
-  $("auth-title").textContent = authSetupRequired ? "Create your operator account" : "Sign in to your workspace";
+  $("auth-title").textContent = authSetupRequired ? "Set up this OmniVoice server" : "Sign in to your workspace";
   $("auth-description").textContent = authSetupRequired
-    ? "Create the first secure owner account for this OmniVoice installation."
-    : "Use your OmniVoice account to open the operations console.";
-  $("auth-submit").textContent = authSetupRequired ? "Create account" : "Sign in";
+    ? "One-time step for the platform admin who runs this server: create the first owner account. You can then add clients and their staff from the console."
+    : "Use the email and password for your OmniVoice account.";
+  const note = $("auth-note");
+  if (note) {
+    note.hidden = !authSetupRequired;
+    note.textContent = authSetupRequired
+      ? "The administrator token is set on the server (OMNI_ADMIN_TOKEN) and proves you control it. Client staff do not need it: ask your platform admin for an account."
+      : "";
+  }
+  const connectHelp = $("auth-connect-help");
+  if (connectHelp) {
+    connectHelp.textContent = authSetupRequired
+      ? "Platform admins can also connect with the administrator token without creating an account."
+      : "Client staff: sign in above. Platform admins and API-token users can connect with a token instead.";
+  }
+  $("auth-submit").textContent = authSetupRequired ? "Create owner account" : "Sign in";
+}
+
+function configureInviteForm() {
+  const roleLabel = { owner: "the owner", operator: "an operator", "read-only": "a read-only member" }[inviteInfo.role] || "a member";
+  $("auth-name-label").hidden = false;
+  $("auth-name").required = true;
+  $("auth-admin-label").hidden = true;
+  $("auth-admin-token").required = false;
+  $("auth-remember-label").hidden = true;
+  const emailInput = $("auth-email");
+  if (inviteInfo.email) { emailInput.value = inviteInfo.email; emailInput.readOnly = true; }
+  const passwordInput = $("auth-password");
+  passwordInput.autocomplete = "new-password";
+  passwordInput.minLength = 12;
+  $("auth-title").textContent = `Join ${inviteInfo.tenant}`;
+  $("auth-description").textContent = inviteInfo.role === "owner"
+    ? `You have been invited to set up and manage ${inviteInfo.tenant} on OmniVoice. Choose your own password.`
+    : `You have been invited to ${inviteInfo.tenant} as ${roleLabel}. Choose your own password.`;
+  const note = $("auth-note");
+  note.hidden = false;
+  note.textContent = "Your password is yours alone: use at least 12 characters. You do not need any server token.";
+  $("auth-connect").hidden = true;
+  $("auth-connect-help").textContent = "";
+  $("auth-submit").textContent = "Create my account";
+}
+
+function inviteSomeone() {
+  if (!requireTenant()) return;
+  const roles = [
+    ...(role === "client-owner" ? [] : [["owner", "Client owner - manages this client's content and staff"]]),
+    ["operator", "Operator - views and adds leads and slots"],
+    ["read-only", "Read-only - views calls, bookings, analytics"],
+  ];
+  modal("Invite someone to this client", `<label class="field">Role<select name="role">${roles.map(([id, label]) => `<option value="${id}">${label}</option>`).join("")}</select></label><label class="field">Email (optional)<input name="email" type="email" placeholder="name@clinic.example"></label><p class="help">Creates a one-time link that works for 7 days. Nothing is emailed: you send the link yourself.</p>`, async form => {
+    const result = await api(route("invites"), {
+      method: "POST",
+      body: JSON.stringify({ role: form.get("role"), email: String(form.get("email") || "").trim() || null }),
+    });
+    const link = `${location.origin}/#invite=${result.token}`;
+    setTimeout(() => {
+      modal("Invite link ready", `<p>Send this link to the person. It is shown once and can be used one time.</p><div class="secret-output">${esc(link)}</div><button id="copy-invite" class="secondary-btn" type="button">Copy link</button>`, null);
+      $("copy-invite").onclick = () => navigator.clipboard.writeText(link).then(() => notify("Link copied."));
+    }, 0);
+  }, "Create link");
 }
 
 function createTenant() {
   if (!token) return login();
-  modal("Create an enterprise", `${field("Enterprise name", "name", "text", "Your business name")}<label class="field">Primary response language<select name="language">${[["en-IN", "English (India)"], ["hi-IN", "Hindi"], ["ml-IN", "Malayalam"], ["ta-IN", "Tamil"], ["te-IN", "Telugu"], ["kn-IN", "Kannada"], ["mr-IN", "Marathi"], ["bn-IN", "Bengali"], ["gu-IN", "Gujarati"], ["pa-IN", "Punjabi"], ["od-IN", "Odia"]].map(([id, name]) => `<option value="${id}">${name}</option>`).join("")}</select></label><label class="field">Business type<select name="vertical"><option value="sales">Sales and lead follow-up</option><option value="clinic">Clinic appointment desk</option></select></label>${area("Opening greeting", "greeting", "Write the exact greeting in your chosen language.")}${area("Business instructions", "instructions", "Scope, escalation rules, and conversation style.", false)}${field("Explicit confirmation phrase", "phrase", "text", "e.g. Yes, confirm the action")}<p class="help">Use a clear phrase in the selected language. Avoid a bare “yes” that could be a backchannel.</p>`, async form => {
+  modal("Create a client", `${field("Client name", "name", "text", "Your business name")}<label class="field">Primary response language<select name="language">${[["en-IN", "English (India)"], ["hi-IN", "Hindi"], ["ml-IN", "Malayalam"], ["ta-IN", "Tamil"], ["te-IN", "Telugu"], ["kn-IN", "Kannada"], ["mr-IN", "Marathi"], ["bn-IN", "Bengali"], ["gu-IN", "Gujarati"], ["pa-IN", "Punjabi"], ["od-IN", "Odia"]].map(([id, name]) => `<option value="${id}">${name}</option>`).join("")}</select></label><label class="field">Business type<select name="vertical"><option value="sales">Sales and lead follow-up</option><option value="clinic">Clinic appointment desk</option></select></label>${area("Opening greeting", "greeting", "Write the exact greeting in your chosen language.")}${area("Business instructions", "instructions", "Scope, escalation rules, and conversation style.", false)}${field("Explicit confirmation phrase", "phrase", "text", "e.g. Yes, confirm the action")}<p class="help">Use a clear phrase in the selected language. Avoid a bare “yes” that could be a backchannel.</p>`, async form => {
     const result = await api("/api/tenants", {
       method: "POST",
       body: JSON.stringify({
@@ -257,8 +339,8 @@ function createTenant() {
     tenantId = result.id;
     sessionStorage.setItem("omni-tenant", tenantId);
     await refresh();
-    setTimeout(() => modal("Enterprise created", `<p>Save this enterprise API token securely. It is shown once.</p><div class="secret-output">${esc(result.api_token)}</div><p class="help">This token only accesses ${esc(result.name)}.</p>`, null), 0);
-  }, "Create enterprise");
+    setTimeout(() => modal("Client created", `<p>Save this client API token securely. It is shown once.</p><div class="secret-output">${esc(result.api_token)}</div><p class="help">This token only accesses ${esc(result.name)}.</p>`, null), 0);
+  }, "Create client");
 }
 
 const isClinic = () => (tenants.find(t => t.id === tenantId) || {}).vertical === "clinic";
@@ -315,7 +397,7 @@ function addFAQ() {
 
 function upload() {
   if (!requireTenant()) return;
-  modal("Upload business knowledge", `<p class="help">PDF, TXT, Markdown, JSON, or SQL schema · up to 5 MiB. Documents remain private to this enterprise. SQL files are read as knowledge, never executed.</p>${field("Document", "file", "file")}`, async form => {
+  modal("Upload business knowledge", `<p class="help">PDF, TXT, Markdown, JSON, or SQL schema · up to 5 MiB. Documents remain private to this client. SQL files are read as knowledge, never executed.</p>${field("Document", "file", "file")}`, async form => {
     const data = new FormData();
     data.append("file", form.get("file"));
     await api(route("documents"), { method: "POST", body: data });
@@ -483,7 +565,7 @@ function render() {
 
   // Interactive Checklist with Progress Bar
   const steps = [
-    { done: !!tenantId, label: "Create your enterprise workspace", action: "createTenant", btn: "Create" },
+    { done: !!tenantId, label: "Create your client workspace", action: "createTenant", btn: "Create" },
     { done: knowledge.length > 0, label: "Add business knowledge & approved FAQs", action: "upload", btn: "Upload" },
     { done: lines.length > 0, label: "Connect an Exotel, Vobiz, or Twilio phone line", action: "addLine", btn: "Connect" },
     { done: !!state.voice_ready, label: "Configure regional speech & reasoning runtime", action: "settings", btn: "Configure" }
@@ -564,7 +646,7 @@ async function refresh() {
     if (!tenants.some(t => t.id === tenantId)) tenantId = tenants[0]?.id || "";
     const picker = $("tenant-picker");
     if (picker) {
-      picker.innerHTML = '<option value="">Select an enterprise</option>' + tenants.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join("");
+      picker.innerHTML = '<option value="">Select a client</option>' + tenants.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join("");
       picker.value = tenantId;
     }
     if (tenantId) {
@@ -622,7 +704,7 @@ $("login-button").onclick = () => {
       state = {}; knowledge = []; lines = []; calls = []; actions = []; bookings = []; tools = [];
       if (typeof disconnectLiveStream === "function") disconnectLiveStream();
       const picker = $("tenant-picker");
-      if (picker) picker.innerHTML = '<option value="">Select an enterprise</option>';
+      if (picker) picker.innerHTML = '<option value="">Select a client</option>';
       authSetupRequired = false;
       configureAuthForm();
       $("auth-gate").hidden = false;
@@ -662,6 +744,7 @@ if (setupBtn) setupBtn.onclick = createTenant;
 const addFaqBtn = $("add-faq");
 if (addFaqBtn) addFaqBtn.onclick = addFAQ;
 if ($("add-doctor-btn")) $("add-doctor-btn").onclick = addDoctor;
+if ($("invite-button")) $("invite-button").onclick = inviteSomeone;
 if ($("add-slot-btn")) $("add-slot-btn").onclick = addSlot;
 
 document.addEventListener("click", async event => {

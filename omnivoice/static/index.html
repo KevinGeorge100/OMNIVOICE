@@ -18,6 +18,7 @@
       <p class="eyebrow">OMNIVOICE / OPERATIONS</p>
       <h1 id="auth-title">Sign in to your workspace</h1>
       <p id="auth-description">Use your OmniVoice account to open the operations console.</p>
+      <p id="auth-note" class="help" hidden></p>
       <form id="auth-form">
         <label id="auth-name-label" class="field" hidden>Full name<input id="auth-name" name="name" autocomplete="name" minlength="2"></label>
         <label id="auth-admin-label" class="field" hidden>Administrator token<input id="auth-admin-token" name="admin_token" type="password" autocomplete="off"></label>
@@ -27,7 +28,7 @@
         <p id="auth-error" class="form-error" role="alert"></p>
         <button id="auth-submit" class="primary-btn" type="submit">Sign in</button>
       </form>
-      <p class="help">Or connect with a server admin or enterprise API token.</p>
+      <p id="auth-connect-help" class="help">Platform admins and API-token users can connect with a token instead.</p>
       <button id="auth-connect" class="secondary-btn" type="button">Connect console</button>
       <small>Your session is stored securely in an HttpOnly cookie.</small>
     </div>
@@ -46,7 +47,7 @@
       <div class="workspace-label-row">
         <span class="workspace-tag">WORKSPACE</span>
       </div>
-      <label class="sr-only" for="tenant-picker">Select enterprise workspace</label>
+      <label class="sr-only" for="tenant-picker">Select client workspace</label>
       <div class="workspace-control">
         <span class="workspace-avatar" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
@@ -61,7 +62,7 @@
           </svg>
         </span>
         <select id="tenant-picker">
-          <option value="">Select an enterprise</option>
+          <option value="">Select a client</option>
         </select>
         <span class="workspace-chevron" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"
@@ -70,6 +71,7 @@
           </svg>
         </span>
       </div>
+      <button id="invite-button" class="secondary-btn btn-sm" type="button" data-min-role="client-owner" hidden>Invite someone</button>
     </div>
 
     <nav aria-label="Main navigation" id="main-navigation">
@@ -191,7 +193,7 @@
           <h1 id="page-title">Call operations</h1>
           <p id="page-description">Live calls, recent sessions, and workspace readiness.</p>
         </div>
-        <button id="primary-action" class="primary-btn">＋ New enterprise</button>
+        <button id="primary-action" class="primary-btn">＋ New client</button>
       </section>
 
       <section id="overview" class="page active" aria-labelledby="page-title">
@@ -283,7 +285,7 @@
           <span class="banner-icon">⌁</span>
           <div>
             <h3>Registered numbers</h3>
-            <p>Connect an existing Exotel, Vobiz, or Twilio number to your enterprise agent.</p>
+            <p>Connect an existing Exotel, Vobiz, or Twilio number to this client's voice agent.</p>
           </div>
         </div>
         <div id="lines-list" class="panel"></div>
@@ -336,7 +338,7 @@
         <div id="configuration" class="panel"></div>
         <article class="panel configuration-note">
           <h3>Runtime configuration</h3>
-          <p>The audio engine runs in FastAPI. This console manages enterprise knowledge and phone operations. Provider credentials remain on the server.</p>
+          <p>The audio engine runs in FastAPI. This console manages client knowledge and phone operations. Provider credentials remain on the server.</p>
           <p>Configure private provider values on the server, then restart the engine. Setup instructions and API contracts are in the project README.</p>
           <a href="/docs" target="_blank" rel="noopener">Open API reference ↗</a>
         </article>
@@ -345,7 +347,7 @@
       <section id="team" class="page">
         <div class="section-banner"><div><h3>Team access</h3><p>The owner decides who can sign in and what each person may do. Roles: admin configures; operator adds leads and slots; read-only views.</p></div><button class="primary-btn" id="add-member" type="button" data-min-role="owner">＋ Add member</button></div>
         <div id="team-list" class="panel"></div>
-        <div class="section-banner"><div><h3>Recent activity</h3><p>Who changed members, enterprises, phone lines, tools, knowledge or requested outbound calls. Passwords, tokens, endpoint URLs and callee numbers are never recorded.</p></div></div>
+        <div class="section-banner"><div><h3>Recent activity</h3><p>Who changed members, clients, phone lines, tools, knowledge or requested outbound calls. Passwords, tokens, endpoint URLs and callee numbers are never recorded.</p></div></div>
         <div id="audit-list" class="panel"></div>
       </section>
       <footer>

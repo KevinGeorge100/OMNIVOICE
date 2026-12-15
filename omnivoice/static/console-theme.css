@@ -369,6 +369,10 @@ footer { margin-top: 14px; padding-top: 22px; font-size: 10px; }
 
 /* Locked state gets its own invitation instead of a blank gate. */
 .auth-gate { background: radial-gradient(circle at 82% 20%, #d6ebe6 0, transparent 37%), var(--paper); }
+#invite-button { margin-top: 10px; width: 100%; }
+/* Scrollable on short screens, still centred when there is room (the setup page is taller). */
+.auth-gate { overflow-y: auto; place-items: start center; }
+.auth-panel { margin-block: auto; }
 :root[data-theme='dark'] .auth-gate { background: radial-gradient(circle at 82% 20%, #1b403a 0, transparent 37%), var(--paper); }
 .auth-panel { width: min(470px, 100%); gap: 15px; padding: clamp(26px, 5vw, 50px); border: 1px solid var(--border-subtle); border-radius: 22px; background: var(--surface); box-shadow: 0 24px 80px #17343a16; }
 .auth-panel .auth-mark { width: 48px; height: 48px; margin-bottom: 20px; }

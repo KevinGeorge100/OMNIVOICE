@@ -85,7 +85,7 @@ def main():
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{port}")
-            page.get_by_role("heading", name="Create your operator account").wait_for()
+            page.get_by_role("heading", name="Set up this OmniVoice server").wait_for()
             page.fill("#auth-admin-token", ADMIN_TOKEN)
             page.fill("#auth-name", "Owner")
             page.fill("#auth-email", OWNER[0])
@@ -109,7 +109,7 @@ def main():
             page.locator("#team-list").get_by_role("cell", name=MEMBER[0]).wait_for()
             page.get_by_role("cell", name="Added member").wait_for()  # audit trail row
             activity = page.inner_text("#audit-list")
-            assert "Created enterprise" in activity and "Clinic A" in activity, activity  # Enterprise column
+            assert "Created client" in activity and "Clinic A" in activity, activity  # Enterprise column
             assert "Clinic A" in page.inner_text("#team-list")
             assert "Clinic B" not in page.inner_text("#team-list")
             checks.append("owner adds read-only member")
@@ -118,7 +118,7 @@ def main():
             sign_in(page, *MEMBER)
             assert not page.locator('.nav[data-page="team"]').is_visible()
             options = page.locator("#tenant-picker option").all_inner_texts()
-            assert options == ["Select an enterprise", "Clinic A"], options
+            assert options == ["Select a client", "Clinic A"], options
             page.click('.nav[data-page="lines"]')
             assert not page.locator("#primary-action").is_visible()
             page.click('.nav[data-page="knowledge"]')
@@ -153,13 +153,13 @@ def main():
             page.click("[data-member-edit]")
             page.select_option("#modal select[name=role]", "admin")
             page.click("#submit-modal")
-            page.get_by_text("All enterprises").wait_for()
+            page.get_by_text("All clients").wait_for()
             checks.append("owner promotes member to admin")
             sign_out(page)
             sign_in(page, *MEMBER)
             assert not page.locator('.nav[data-page="team"]').is_visible()
             options = page.locator("#tenant-picker option").all_inner_texts()
-            assert sorted(options) == ["Clinic A", "Clinic B", "Select an enterprise"], options
+            assert sorted(options) == ["Clinic A", "Clinic B", "Select a client"], options
             page.click('.nav[data-page="lines"]')
             assert page.locator("#primary-action").is_visible()
             checks.append("admin member sees every enterprise")

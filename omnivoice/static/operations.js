@@ -95,7 +95,7 @@ function renderOverviewOperations() {
   $("stat-active").textContent = tenantId ? String(liveCalls.size) : "0";
   $("live-nav-count").textContent = String(liveCalls.size);
   const activeHint = $("hint-active");
-  if (activeHint) activeHint.textContent = !token ? "Connect the console to inspect calls" : !tenantId ? "Select an enterprise to monitor calls" : hasLive ? `${liveCalls.size} connected session${liveCalls.size === 1 ? "" : "s"}` : "No calls in progress";
+  if (activeHint) activeHint.textContent = !token ? "Connect the console to inspect calls" : !tenantId ? "Select a client to monitor calls" : hasLive ? `${liveCalls.size} connected session${liveCalls.size === 1 ? "" : "s"}` : "No calls in progress";
   const health = $("ops-health-badge");
   if (health) {
     health.textContent = !token ? "Connect to inspect" : state.voice_ready ? "Configured" : "Setup required";
@@ -129,7 +129,7 @@ function renderWorkspace() {
   const target = $("workspace-details");
   if (!target) return;
   if (!operationTenant) {
-    target.innerHTML = opsEmpty("Select a workspace", "Connect and select an enterprise to inspect its voice agent.");
+    target.innerHTML = opsEmpty("Select a workspace", "Connect and select a client to inspect its voice agent.");
     return;
   }
   const config = operationTenant.config || {};
@@ -340,7 +340,7 @@ function renderSettingsOperations() {
   const group = (title, description, rows) => `<section class="settings-group"><div class="panel-heading"><div><h3>${opsEsc(title)}</h3><p>${opsEsc(description)}</p></div></div>${rows.join("")}</section>`;
   target.innerHTML = [
     group("Workspace", "Selected tenant and conversation defaults", [
-      row("Enterprise", operationTenant?.name || "No workspace selected"),
+      row("Client", operationTenant?.name || "No workspace selected"),
       row("Response language", operationTenant?.config?.language || "Not set")
     ]),
     group("Providers", "Configured adapters; live availability requires a call", [

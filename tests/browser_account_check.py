@@ -54,7 +54,7 @@ def main():
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{port}")
-            page.get_by_role("heading", name="Create your operator account").wait_for()
+            page.get_by_role("heading", name="Set up this OmniVoice server").wait_for()
             assert page.locator(".auth-mark img").evaluate("img => img.complete && img.naturalWidth > 0")
             page.fill("#auth-admin-token", "isolated-account-test-token")
             page.fill("#auth-name", "QA Owner")

@@ -10,7 +10,7 @@ const auditLabels = {
   "user.deleted": "Removed member",
   "user.password_changed": "Changed own password",
   "user.password_reset_offline": "Owner password reset (offline)",
-  "tenant.created": "Created enterprise",
+  "tenant.created": "Created client",
   "line.added": "Registered phone line",
   "tool.registered": "Registered tool",
   "knowledge.faq_added": "Added FAQ",
@@ -23,7 +23,7 @@ const auditLabels = {
 };
 
 const memberRoles = [
-  ["admin", "Admin - configures every enterprise"],
+  ["admin", "Admin - configures every client"],
   ["operator", "Operator - views and adds leads and slots"],
   ["read-only", "Read-only - views calls, bookings, analytics"]
 ];
@@ -48,8 +48,8 @@ function renderTeam() {
   }
   const names = Object.fromEntries(tenants.map(t => [t.id, t.name]));
   const scope = member => member.role === "admin" || member.role === "owner"
-    ? "All enterprises"
-    : member.tenant_ids.map(id => esc(names[id] || "Unknown enterprise")).join(", ") || "None";
+    ? "All clients"
+    : member.tenant_ids.map(id => esc(names[id] || "Unknown client")).join(", ") || "None";
   list.innerHTML = members.length
     ? table(["Name", "Email", "Role", "Access", ""], members.map(member => `<tr>
         <td><b>${esc(member.name)}</b></td>
@@ -66,7 +66,7 @@ function renderAudit() {
   if (!list) return;
   const names = Object.fromEntries(tenants.map(t => [t.id, t.name]));
   list.innerHTML = auditEntries.length
-    ? table(["When", "By", "Action", "Subject", "Enterprise"], auditEntries.map(entry => `<tr>
+    ? table(["When", "By", "Action", "Subject", "Client"], auditEntries.map(entry => `<tr>
         <td>${esc(new Date(entry.at * 1000).toLocaleString())}</td>
         <td>${esc(entry.actor_label)}</td>
         <td>${esc(auditLabels[entry.action] || entry.action)}</td>
@@ -77,8 +77,8 @@ function renderAudit() {
 }
 
 function tenantChecklist(selected = []) {
-  if (!tenants.length) return `<p class="help">Create an enterprise first to give operators and read-only members access.</p>`;
-  return `<fieldset class="check-list"><legend>Enterprises (operator and read-only)</legend>${tenants.map(t =>
+  if (!tenants.length) return `<p class="help">Create a client first to give operators and read-only members access.</p>`;
+  return `<fieldset class="check-list"><legend>Clients (operator and read-only)</legend>${tenants.map(t =>
     `<label class="check-row"><input type="checkbox" name="tenant" value="${esc(t.id)}" ${selected.includes(t.id) ? "checked" : ""}><span>${esc(t.name)}</span></label>`
   ).join("")}</fieldset>`;
 }
@@ -97,7 +97,7 @@ function memberPayload(form, extra = {}) {
 
 function addMember() {
   if (role !== "owner") return;
-  modal("Add a team member", `${field("Full name", "name", "text", "e.g. Priya Sharma")}${field("Email", "email", "email", "name@company.com")}<label class="field">Password<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="At least 12 characters" required></label>${roleSelect("read-only")}${tenantChecklist()}<p class="help">Admins see every enterprise. Operators and read-only members need at least one enterprise.</p>`, async form => {
+  modal("Add a team member", `${field("Full name", "name", "text", "e.g. Priya Sharma")}${field("Email", "email", "email", "name@company.com")}<label class="field">Password<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="At least 12 characters" required></label>${roleSelect("read-only")}${tenantChecklist()}<p class="help">Admins see every client. Operators and read-only members need at least one client.</p>`, async form => {
     await api("/api/users", {
       method: "POST",
       body: JSON.stringify(memberPayload(form, {
@@ -114,7 +114,7 @@ function addMember() {
 function editMember(id) {
   const member = members.find(m => m.id === id);
   if (!member) return;
-  modal(`Edit ${member.name}`, `${roleSelect(member.role)}${tenantChecklist(member.tenant_ids)}<label class="field">New password (optional)<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="Leave blank to keep the current password"></label><p class="help">A new password signs this member out everywhere. Role and enterprise changes apply immediately.</p>`, async form => {
+  modal(`Edit ${member.name}`, `${roleSelect(member.role)}${tenantChecklist(member.tenant_ids)}<label class="field">New password (optional)<input name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="Leave blank to keep the current password"></label><p class="help">A new password signs this member out everywhere. Role and client changes apply immediately.</p>`, async form => {
     const password = String(form.get("password") || "");
     await api(`/api/users/${id}`, {
       method: "PATCH",
