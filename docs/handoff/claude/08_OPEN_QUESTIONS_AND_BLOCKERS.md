@@ -1,14 +1,16 @@
 # 08 — Open Questions, Blockers and Discrepancies
 
 ## Blockers (external or decision-bound)
-1. **Railway deployment (OV-032/OV-027)**: deferred until account/plan readiness; prep on unmerged branch; nothing deployed. BLOCKED.
-2. **Exotel real-PSTN re-validation**: trial credit exhausted; further credit needs commercial GST/KYC (project docs). BLOCKED.
-3. **Real-phone booking journey evidence**: none retained; needs a live carrier number, provider quota and the user present. PENDING.
-4. **Vobiz outbound / AMD / busy handling**: unverified. PENDING.
+1. **Cloud deployment (`OV-039`, `docs/DEPLOYMENT_PLAN.md`):** Nothing is deployed. Blocked on `D0` owner decisions (provider/region: Railway vs Fly Mumbai vs Bangalore VPS; monthly budget + cap; custom domain or host URL; `OMNI_ADMIN_TOKEN` custody) and spend approval.
+2. **Exotel real-PSTN re-validation:** trial credit exhausted; further credit needs commercial GST/KYC (project docs). BLOCKED.
+3. **Real-phone booking journey evidence (`OV-040`):** none retained; needs a live Vobiz number, carrier credit, spend approval, and the user present. PENDING.
+4. **Vobiz outbound / AMD / busy handling:** unverified. PENDING.
+5. **Clinic pilot prerequisites:** DPDP Act 2023 legal/consent/retention review (**UNKNOWN**), Malayalam/Hindi unvalidated, no live human call transfer (`request_callback` only), no HIS/EHR integration.
+6. **Paper 1 submission:** open owner items (author email, guide co-authorship, venue, AI-assistance wording, FlexDuo provenance, repo link/licence/commit hash, similarity report, guide review).
 
 ## Open product decisions (do not decide silently)
-See the end of `02_PHASE2_PRODUCT_CONTRACT.md`: verified carrier; language matrix; RBAC role semantics; appointment model; outbound in launch gate; Railway region; whether `docs/PRD.md` is superseded.
-Also: what to do with the 4 unmerged branches, the stash, and the two extra worktrees under `.codex/`.
+See `docs/DEPLOYMENT_PLAN.md` section 7 (`D0` decisions), `docs/ONBOARDING_PLAN.md` section 7 (forced password change on first login requires a schema change), and `02_PHASE2_PRODUCT_CONTRACT.md` (language matrix, outbound dialing).
+Also: what to do with the remaining unmerged branches, the stash, and the two extra worktrees under `.codex/`.
 
 ## Open technical questions
 - Does the Dockerfile CMD bind Railway's `PORT`? **RESOLVED for static configuration: PASS.** `CMD ["omnivoice", "serve", "--host", "0.0.0.0"]` has no `--port`; `omnivoice/cli.py` defaults `--port` to `int(os.environ.get("PORT", "8000"))` at runtime and hands host/port to uvicorn; `EXPOSE 8000` is metadata only; no hardcoded override, ARG/ENV `PORT`, or Railway/entrypoint config exists. Caveat: this is a source audit, **not** a successful Railway deployment. Still requiring deployment verification: public networking, WSS, SSE, `/healthz`, persistent storage at `/app/data`. (A non-numeric `PORT` would crash startup; Railway injects a number.)

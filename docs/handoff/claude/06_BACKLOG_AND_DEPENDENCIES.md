@@ -1,6 +1,6 @@
 # 06 — Backlog and Dependencies
 
-Canonical tracker: `docs/BACKLOG.md` (IDs `OV-XXX`; status key Planned/In Progress/Deferred/Blocked/Done). It now carries the Phase 2 items (OV-035..OV-053); the mapping table below is the original 2026-12-02 suggestion and is kept for history — the backlog and `docs/process/ITERATION_PLAN.md` are authoritative.
+Canonical tracker: `docs/BACKLOG.md` (IDs `OV-XXX`; status key Planned/In Progress/Deferred/Blocked/Done). It now carries Phase 2, clinic, research, and client-onboarding items through **OV-093**, and `docs/DEPLOYMENT_PLAN.md` defines `D0`–`D8` for `OV-039`. The mapping table below is the original 2026-12-02 snapshot and is kept for history — `docs/BACKLOG.md` and `docs/process/ITERATION_PLAN.md` are authoritative.
 
 ## Backlog state per docs/BACKLOG.md (as read 2026-12-02)
 - Done: OV-001–006, 009, 010, 011A, 011B, 021–026, 028(A–D), 029, 030, 031, 033, 034 (033/034 text says "pending review and merge"; see discrepancies).

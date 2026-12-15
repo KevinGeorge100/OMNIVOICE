@@ -2,16 +2,18 @@
 
 **Current Maturity Level:** **MINIMUM VIABLE PRODUCT (MVP) — historical Exotel PSTN path and one current Vobiz PSTN voice call verified; sales actions remain locally validated**
 **Document Status:** Living reality baseline
-**Last Updated:** 2026-12-13 (research evaluation and console live-poll blocks added; the voice-pipeline sections below are unchanged from 2026-10-26)
+**Last Updated:** 2026-12-15 (synced through OV-093: clinic features, client onboarding, staff management, research updates, and deployment plan)
 **Historical OV-033 branch-creation base:** `3e37f66c542917c346d3f86cc9eeb37920c6e146` (OV-033 subsequently merged)
 
 ---
 
 ## 1. Executive Summary & Reality Statement
 
-> **Niche decision (2026-12-13, OV-077):** OmniVoice is positioned as a telephone appointment desk for outpatient clinics. This is positioning only: the current tools are the generic sales tools (lead lookup, demo slots) and no clinic or patient data has been used. Appointment-specific tools, an emergency redirect and a clinic phrase corpus are planned for the January sprint. See [niche positioning](PRODUCT_NICHE_CLINIC.md).
+> **Client onboarding & staff management (2026-12-15, OV-087 to OV-091, OV-093):** One-time invite links (`POST /api/tenants/{id}/invites`, additive `invites` table) let a client owner join without the platform administrator token; `client-owner` is confined to its own client (FAQs, knowledge, staff invites, and staff list/removal via `GET`/`DELETE /api/tenants/{id}/staff`). The console includes a role- and order-gated clinic setup checklist wizard (`OV-089`), client-facing sign-in with the token path behind `"Platform admin? Connect with a token"` (`OV-090`), and a guided 3-step first-run setup with `POST /api/auth/setup/check` (`OV-091`). Forced password change on first login is not built (requires schema approval).
 
-> **Appointment tools (OV-078, on branch, 2026-12-13):** clinic tenants (`vertical: clinic`) now have doctor/slot lookup, book, cancel, reschedule and callback tools, all confirmation-gated with a doctor/date/time read-back, plus a fixed emergency redirect. Evidence is unit, integration and scripted-session tests on synthetic data only; no clinic, patient or real call. Sales tenants are unchanged.
+> **Clinic appointment tools, caller-ID & R2/R3 research (2026-12-13 to 2026-12-15, OV-078 to OV-086):** Clinic tenants (`vertical: clinic`) have doctor/slot lookup, book, cancel, reschedule and callback tools (all confirmation-gated with doctor/date/time read-back), a fixed emergency keyword redirect naming 112 (not triage), console clinic desk (`OV-080`), and keyed non-reversible `cid:` caller-ID resolution (`OV-081`, tested end-to-end with scripted LLM/speech over real Vobiz webhook + media WebSocket). Research updates (`OV-082`..`OV-086`) added a 42-case clinic fault matrix + 15 hostile-proposal cases (0 write-safety violations) and a simulated H-clinic content-bearing confirmation study in Paper 1 (not yet submitted). Evidence is synthetic/scripted only; no real clinic, patient, HIS integration, human call transfer, or Malayalam/Hindi validation exists.
+
+> **Deployment plan (2026-12-15, OV-039):** `docs/DEPLOYMENT_PLAN.md` defines steps `D0`–`D8` for permanent cloud hosting. **Nothing is deployed**; `D0` owner decisions (provider/region, monthly budget + cap, custom domain, admin token custody) and spend approval are still pending.
 
 > **Console live-call fallback (2026-12-13, OV-075):** The console's live-call panel polls `calls?status=active` every 5 s when the event stream delivers nothing within 6 s, and labels the status as polling. Reason: in a test on 2026-12-13 a Cloudflare quick tunnel returned HTTP 200 for the stream but delivered no bytes (45 s, two attempts), while the same stream worked directly on localhost. Verified with a stalled-stream browser test plus a healthy-stream control (`tests/browser_live_fallback.py`, in gate 4) on synthetic data; **not re-tested through a real tunnel after the change**. The tunnel test used a scratch database, no provider and no carrier.
 
@@ -98,7 +100,7 @@ OmniVoice is currently an **asynchronous, single-worker Python 3.11 voice applic
 
 * **Engine**: Local file-based SQLite database via `aiosqlite` (`data/omnivoice.db`).
 * **Configuration**: `PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;`.
-* **Tables**: `tenants`, `knowledge`, `lines`, `tools`, `calls`, `actions`, `leads`, `demo_slots`, `demo_bookings`, `followups`, plus (OV-035) `users`, `sessions`, `tenant_members`.
+* **Tables**: `tenants`, `knowledge`, `lines`, `tools`, `calls`, `actions`, `leads`, `demo_slots`, `demo_bookings`, `followups`, `users`, `sessions`, `tenant_members`, `audit_log`, `invites`, `doctors`, `appointment_slots`, `appointments`, `callback_requests`.
 * **In-Memory Volatility**: Active call sessions (`services.active`), conversation history (rolling 20 turns), and FAISS vector indices exist strictly in local process memory. A process restart terminates all active calls.
 
 ---
@@ -107,7 +109,7 @@ OmniVoice is currently an **asynchronous, single-worker Python 3.11 voice applic
 
 * **Unit & Streaming Tests**: Automated tests via `pytest tests/` cover API, streaming, semantic resilience, and tenant-scoped operations (call filters, analytics, SSE auth/isolation).
 * **Automated Release Gate**: `scripts/verify-dod.ps1` runs 6 deterministic gates (pytest, ruff, Next.js build, browser E2E, git hygiene, and whitespace check).
-* **OV-033 validation baseline** (historical, 2026-10): 279/279 tests passed on that documentation branch; Browser E2E 20/20 and release gate 6/6 passed. **Current (2026-12-05):** release gate 6/6 with 417 tests passed and three browser checks (console, account, team); GitHub CI green on `main` (run 47480531797). Per-iteration counts are in `docs/process/ITERATION_PLAN.md`. All scripted/local evidence; no real call.
+* **Current (2026-12-15, OV-093):** release gate `scripts/verify-dod.ps1` 6/6 with **618 passed** in pytest, ruff clean, Next.js build green, and 7 browser E2E scripts (`browser_check.py`, `browser_live_fallback.py`, `browser_clinic_console.py`, `browser_account_check.py`, `browser_team_check.py`, `browser_invite_check.py`, `browser_wizard_check.py`). All scripted/local/synthetic evidence; no new real PSTN call since 2026-10-26.
 * **Browser Test**: Playwright E2E script `tests/browser_check.py` validates console login, tenant creation, FAQ addition, line setup, operations navigation, call inspector/timeline, filters, pagination, analytics, and responsive layout.
 * **Model Check**: `tests/model_check.py` validates local Silero ONNX silence processing and FAISS retrieval.
 * **Real Telephony Testing**: 3 authentic physical mobile handset calls completed and verified on live PSTN (OV-005); live bidirectional telephony gateway validated for OV-023 and OV-024 (real PSTN re-validation deferred due to external Exotel billing/KYC constraint).
