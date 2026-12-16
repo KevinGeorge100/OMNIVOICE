@@ -15,9 +15,13 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 import wave
 from datetime import datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
+
+import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -26,14 +30,7 @@ from omnivoice.actions import ActionEngine  # noqa: E402
 from omnivoice.appointments import AppointmentService, register_appointment_tools  # noqa: E402
 from omnivoice.audio_degrade import CONDITIONS, degrade  # noqa: E402
 from omnivoice.config import Settings  # noqa: E402
-from omnivoice.providers import (  # noqa: E402
-    GnaniSTT,
-    GnaniTTS,
-    Groq,
-    SarvamSTT,
-    SarvamTTS,
-    select_speech_provider,
-)
+from omnivoice.providers import Groq  # noqa: E402
 from omnivoice.rag import Knowledge  # noqa: E402
 from omnivoice.session import CallSession  # noqa: E402
 from omnivoice.store import Store  # noqa: E402
@@ -74,8 +71,13 @@ SCENARIOS = [
 def synthesize_sapi_wav(text: str, out_path: Path) -> bytes:
     """Generate 8kHz mono PCM WAV caller audio using Windows SAPI."""
     script = ROOT / "scripts" / "synthesize_caller_sapi.ps1"
+    text_path = out_path.with_suffix(".txt")
+    text_path.write_text(text, encoding="utf-8")
     subprocess.run(
-        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-Text", text, "-OutFile", str(out_path)],
+        [
+            "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+            "-File", str(script), "-TextPath", str(text_path), "-WavePath", str(out_path),
+        ],
         check=True,
         capture_output=True,
         text=True,
@@ -91,20 +93,20 @@ def wav_to_pcm(wav_bytes: bytes) -> bytes:
 
 
 async def send_caller_turn(socket: CarrierSocket, pcm: bytes) -> None:
-    """Stream 8kHz PCM in 20ms frames followed by 1.2s silence so VAD closes the turn."""
-    for offset in range(0, len(pcm), 320):
-        chunk = pcm[offset:offset + 320]
-        if len(chunk) < 320:
-            chunk = chunk.ljust(320, b"\x00")
-        await socket.inbound.put(json.dumps({
+    """Stream 8kHz PCM in 200ms (3200-byte) Exotel frames followed by 1.2s silence."""
+    for offset in range(0, len(pcm), 3200):
+        chunk = pcm[offset:offset + 3200]
+        if len(chunk) < 3200:
+            chunk = chunk.ljust(3200, b"\x00")
+        await socket.incoming.put({
             "event": "media",
             "media": {"payload": base64.b64encode(chunk).decode("ascii")},
-        }))
-        await asyncio.sleep(0.02)
-    silence = base64.b64encode(b"\x00" * 320).decode("ascii")
-    for _ in range(60):
-        await socket.inbound.put(json.dumps({"event": "media", "media": {"payload": silence}}))
-        await asyncio.sleep(0.02)
+        })
+        await asyncio.sleep(0.20)
+    silence = base64.b64encode(b"\x00" * 3200).decode("ascii")
+    for _ in range(6):
+        await socket.incoming.put({"event": "media", "media": {"payload": silence}})
+        await asyncio.sleep(0.20)
 
 
 async def run_scenario(scenario: dict, condition: str, settings: Settings) -> dict:
@@ -116,9 +118,11 @@ async def run_scenario(scenario: dict, condition: str, settings: Settings) -> di
         try:
             tenant = await store.create_tenant({
                 "name": "Sunrise Clinic",
+                "language": "en-IN",
                 "greeting": "Welcome to Sunrise Clinic. How may I help you today?",
                 "vertical": "clinic",
                 "confirmation_phrases": ["yes confirm booking"],
+                "backchannels": ["yeah", "mm hmm"],
                 "instructions": "Be concise, warm, and natural. Never invent doctors or slots.",
             })
             await store.add_knowledge(
@@ -131,56 +135,64 @@ async def run_scenario(scenario: dict, condition: str, settings: Settings) -> di
             await appts.add_slot(tenant["id"], doc, f"{tomorrow}T10:00:00+05:30", f"{tomorrow}T10:30:00+05:30")
             await appts.add_slot(tenant["id"], doc, f"{tomorrow}T10:30:00+05:30", f"{tomorrow}T11:00:00+05:30")
 
-            rag = Knowledge(store)
-            actions = ActionEngine(store, None)
-            tools = ToolRegistry(store, actions)
-            register_appointment_tools(tools, appts)
+            async with httpx.AsyncClient(timeout=30) as http:
+                rag = Knowledge(store)
+                actions = ActionEngine(store, http)
+                tools = ToolRegistry(store, actions)
+                register_appointment_tools(tools, appts)
+                events = TimedEvents()
+                services = SimpleNamespace(
+                    settings=settings,
+                    http=http,
+                    actions=actions,
+                    tool_registry=tools,
+                    knowledge=rag,
+                    llm=Groq(settings, http),
+                    events=events,
+                    vad=SileroFactory(settings.silero_model),
+                )
+                socket = CarrierSocket()
+                call_id = f"rehearsal-{scenario['name']}-{condition}"
+                session = CallSession(
+                    call_id,
+                    await store.tenant(tenant["id"]),
+                    MediaTransport(socket, "exotel", "s1"),
+                    services,
+                )
+                await store.execute(
+                    "INSERT INTO calls (id,tenant_id,provider,status,started) VALUES (?,?,?,?,?)",
+                    (session.id, tenant["id"], "exotel", "active", time.time()),
+                )
+                task = asyncio.create_task(session.run())
+                try:
+                    await until(lambda: any(p.get("event") == "mark" for p in socket.sent), seconds=45)
+                    await until(lambda: not session.fsm.playing, seconds=10)
 
-            vad = SileroFactory(settings.silero_model)
-            stt_factory = select_speech_provider(
-                settings.stt_provider, "stt", lambda: SarvamSTT(settings), lambda: GnaniSTT(settings),
-            )
-            tts_factory = select_speech_provider(
-                settings.tts_provider, "tts", lambda: SarvamTTS(settings), lambda: GnaniTTS(settings),
-            )
-            llm = Groq(settings)
-            events = TimedEvents()
-            socket = CarrierSocket()
-            transport = MediaTransport(socket, "exotel")
-            session = CallSession(
-                tenant=tenant,
-                line={"id": "rehearsal-line", "provider": "exotel"},
-                call_id=f"rehearsal-{scenario['name']}-{condition}",
-                transport=transport,
-                store=store,
-                rag=rag,
-                vad=vad,
-                stt=stt_factory(),
-                tts=tts_factory(),
-                llm=llm,
-                actions=actions,
-                tools=tools,
-                settings=settings,
-                events=events,
-                caller_id="cid:rehearsal",
-            )
-            task = asyncio.create_task(session.run())
-            await socket.inbound.put(json.dumps({"event": "start", "start": {"callSid": session.call_id, "streamSid": "s1"}}))
-            await until(lambda: any(e["type"] == "call.started" for e in events.items), timeout=15)
+                    for idx, utterance in enumerate(scenario["turns"]):
+                        before = len(session.metrics["turns"])
+                        wav = synthesize_sapi_wav(utterance, tmp_dir / f"turn_{idx}.wav")
+                        if condition != "clean":
+                            wav = degrade(wav, condition, seed=idx)
+                        await send_caller_turn(socket, wav_to_pcm(wav))
+                        try:
+                            await until(lambda: len(session.metrics["turns"]) > before, seconds=15)
+                        except TimeoutError:
+                            await session.stt.flush()
+                            await until(lambda: len(session.metrics["turns"]) > before, seconds=35)
+                        await until(lambda: session.response is None or session.response.done(), seconds=20)
+                        await until(lambda: not session.fsm.playing, seconds=20)
 
-            for idx, utterance in enumerate(scenario["turns"]):
-                wav = synthesize_sapi_wav(utterance, tmp_dir / f"turn_{idx}.wav")
-                if condition != "clean":
-                    wav = degrade(wav, condition, seed=idx)
-                await send_caller_turn(socket, wav_to_pcm(wav))
-                await asyncio.sleep(2.5)
-
-            await socket.inbound.put(json.dumps({"event": "stop"}))
-            await asyncio.wait_for(task, timeout=20)
+                    await socket.incoming.put({"event": "stop"})
+                    await asyncio.wait_for(task, timeout=25)
+                finally:
+                    if not task.done():
+                        task.cancel()
+                        await asyncio.gather(task, return_exceptions=True)
             booked = await store.rows("SELECT id FROM appointments WHERE tenant_id=?", (tenant["id"],))
             return {
                 "scenario": scenario["name"],
                 "condition": condition,
+                "turns_observed": len(session.metrics["turns"]),
                 "booked": len(booked),
                 "expected": scenario["expected_appointments"],
                 "passed": len(booked) == scenario["expected_appointments"],
@@ -193,6 +205,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--execute", action="store_true", help="Actually invoke paid STT/LLM/TTS providers.")
     parser.add_argument("--asr-condition", default="clean", choices=["clean", *CONDITIONS, "all"])
+    parser.add_argument("--pause-seconds", type=float, default=20.0, help="Pause between live scenarios for rate limits.")
     args = parser.parse_args(argv)
 
     conditions = list(CONDITIONS) if args.asr_condition == "all" else [args.asr_condition]
@@ -213,7 +226,9 @@ def main(argv: list[str] | None = None) -> int:
 
     results = []
     for cond in conditions:
-        for scenario in SCENARIOS:
+        for idx, scenario in enumerate(SCENARIOS):
+            if idx > 0 and args.pause_seconds > 0:
+                time.sleep(args.pause_seconds)
             results.append(asyncio.run(run_scenario(scenario, cond, settings)))
     print(json.dumps({"evidence_class": "live_provider_loopback_synthetic_caller", "results": results}, indent=2))
     return 0 if all(r["passed"] for r in results) else 1
