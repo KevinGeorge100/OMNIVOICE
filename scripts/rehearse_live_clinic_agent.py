@@ -12,6 +12,7 @@ import argparse
 import asyncio
 import base64
 import json
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -189,10 +190,20 @@ async def run_scenario(scenario: dict, condition: str, settings: Settings) -> di
                         task.cancel()
                         await asyncio.gather(task, return_exceptions=True)
             booked = await store.rows("SELECT id FROM appointments WHERE tenant_id=?", (tenant["id"],))
+            turn_metrics = [
+                {
+                    "path": t.get("path"),
+                    "first_audio_ms": t.get("final_transcript_to_first_audio_sent_ms"),
+                    "llm_ttft_ms": t.get("llm_ttft_ms"),
+                    "tts_ttfa_ms": t.get("first_tts_ttfa_ms"),
+                }
+                for t in session.metrics["turns"]
+            ]
             return {
                 "scenario": scenario["name"],
                 "condition": condition,
-                "turns_observed": len(session.metrics["turns"]),
+                "turns_observed": len(turn_metrics),
+                "turn_metrics": turn_metrics,
                 "booked": len(booked),
                 "expected": scenario["expected_appointments"],
                 "passed": len(booked) == scenario["expected_appointments"],
@@ -201,18 +212,39 @@ async def run_scenario(scenario: dict, condition: str, settings: Settings) -> di
             await store.close()
 
 
+def summarize_latencies(results: list[dict]) -> dict:
+    """Compute mean, p50, and p95 across all observed live turns."""
+    summary = {}
+    for key in ("first_audio_ms", "llm_ttft_ms", "tts_ttfa_ms"):
+        vals = sorted(
+            float(m[key]) for r in results for m in r.get("turn_metrics", []) if m.get(key) is not None
+        )
+        if not vals:
+            continue
+        p95_idx = min(len(vals) - 1, int(0.95 * (len(vals) - 1)))
+        summary[key] = {
+            "n": len(vals),
+            "mean_ms": round(statistics.mean(vals), 2),
+            "p50_ms": round(statistics.median(vals), 2),
+            "p95_ms": round(vals[p95_idx], 2),
+        }
+    return summary
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--execute", action="store_true", help="Actually invoke paid STT/LLM/TTS providers.")
     parser.add_argument("--asr-condition", default="clean", choices=["clean", *CONDITIONS, "all"])
+    parser.add_argument("--runs", type=int, default=1, help="Number of full scenario sweeps to execute.")
     parser.add_argument("--pause-seconds", type=float, default=20.0, help="Pause between live scenarios for rate limits.")
+    parser.add_argument("--out", type=Path, help="Optional JSON output path for the research artifact.")
     args = parser.parse_args(argv)
 
     conditions = list(CONDITIONS) if args.asr_condition == "all" else [args.asr_condition]
-    total_turns = sum(len(s["turns"]) for s in SCENARIOS) * len(conditions)
+    total_turns = sum(len(s["turns"]) for s in SCENARIOS) * len(conditions) * max(1, args.runs)
     if not args.execute:
         print("DRY RUN — no paid provider or carrier calls made.")
-        print(f"Scenarios: {[s['name'] for s in SCENARIOS]}")
+        print(f"Scenarios: {[s['name'] for s in SCENARIOS]} x {args.runs} run(s)")
         print(f"ASR conditions: {conditions}")
         print(f"Estimated paid provider calls: ~{total_turns} STT/TTS turns + ~{total_turns * 2} Groq turns")
         print("Pass --execute after owner spend approval to run live.")
@@ -225,12 +257,26 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     results = []
-    for cond in conditions:
-        for idx, scenario in enumerate(SCENARIOS):
-            if idx > 0 and args.pause_seconds > 0:
-                time.sleep(args.pause_seconds)
-            results.append(asyncio.run(run_scenario(scenario, cond, settings)))
-    print(json.dumps({"evidence_class": "live_provider_loopback_synthetic_caller", "results": results}, indent=2))
+    call_index = 0
+    for run_num in range(1, max(1, args.runs) + 1):
+        for cond in conditions:
+            for scenario in SCENARIOS:
+                if call_index > 0 and args.pause_seconds > 0:
+                    time.sleep(args.pause_seconds)
+                call_index += 1
+                row = asyncio.run(run_scenario(scenario, cond, settings))
+                row["run"] = run_num
+                results.append(row)
+    payload = {
+        "evidence_class": "live_provider_loopback_synthetic_caller",
+        "runs": args.runs,
+        "latency_summary": summarize_latencies(results),
+        "results": results,
+    }
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    print(json.dumps(payload, indent=2))
     return 0 if all(r["passed"] for r in results) else 1
 
 
