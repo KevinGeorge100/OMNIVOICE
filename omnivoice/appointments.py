@@ -340,31 +340,30 @@ def register_appointment_tools(registry, service):
         ))
 
     department = {"type": "string", "minLength": 1, "maxLength": 60}
-    read("list_doctors", "List this clinic's doctors and departments; optional department filter.",
+    read("list_doctors", "List doctors and departments.",
          {"department": department}, service.list_doctors, ("offered_doctors",))
     read("check_appointment_slots",
-         "Check availability: return upcoming available slots for appointments; optional doctor_id, department, ISO date and time preference.",
+         "Check availability for appointments (optional doctor_id, department, YYYY-MM-DD date, time_preference).",
          {"doctor_id": UID, "department": department,
           "date": {"type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
-          "time_preference": {"enum": ["any", "morning", "afternoon", "evening"]}},
+          "time_preference": {"type": "string", "enum": ["any", "morning", "afternoon", "evening"]}},
          service.check_appointment_slots, ("offered_appt_slots", "offered_appt_slot_details"))
     read("find_appointment",
-         "Find the caller's upcoming appointments by the contact reference they give (ask for it if unknown).",
+         "Find caller's upcoming appointments by contact reference.",
          {"patient_ref": REFERENCE}, service.find_appointment, ("my_appointments", "my_appointment_details"))
     write("book_appointment",
-          "Book a previously offered appointment slot for a named patient. Requires explicit confirmation.",
+          "Book an offered slot for a named patient. Requires confirmation.",
           {"slot_id": UID, "patient_name": NAME, "patient_ref": REFERENCE},
           ["slot_id", "patient_name"], service.validate_book)
     write("cancel_appointment",
-          "Cancel one of the caller's appointments found earlier. Requires explicit confirmation.",
+          "Cancel a found appointment. Requires confirmation.",
           {"appointment_id": UID}, ["appointment_id"], service.validate_cancel)
     write("reschedule_appointment",
-          "Move a found appointment to a previously offered slot. Requires explicit confirmation.",
+          "Move a found appointment to an offered slot. Requires confirmation.",
           {"appointment_id": UID, "new_slot_id": UID}, ["appointment_id", "new_slot_id"],
           service.validate_reschedule)
     write("request_callback",
-          "Ask the clinic team to call the patient back about something this assistant cannot do. "
-          "Requires explicit confirmation.",
+          "Request a clinic callback. Requires confirmation.",
           {"patient_name": NAME, "patient_ref": REFERENCE,
            "note": {"type": "string", "minLength": 1, "maxLength": 240}},
           ["patient_name", "note"], service.validate_callback)
